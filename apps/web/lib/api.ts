@@ -1,0 +1,29 @@
+import 'server-only';
+import type { Me } from '@printdrop/shared';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { cache } from 'react';
+
+export const SESSION = 'pd_session';
+const base = process.env.API_URL ?? 'http://127.0.0.1:4000';
+export class ApiError extends Error { constructor(readonly status: number, message: string) { super(message); } }
+
+/** เรียก API จากฝั่ง server เท่านั้น token อยู่ใน cookie แบบ httpOnly ไม่ส่งถึง JavaScript ของเบราว์เซอร์ */
+export async function api<T = void>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const token = (await cookies()).get(SESSION)?.value, form = init.body instanceof FormData;
+  const r = await fetch(base + path, {
+    method: init.method ?? 'GET', cache: 'no-store',
+    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(init.body && !form ? { 'content-type': 'application/json' } : {}) },
+    body: form ? (init.body as FormData) : init.body ? JSON.stringify(init.body) : undefined,
+  });
+  const text = await r.text(), data = text ? JSON.parse(text) : undefined;
+  if (!r.ok) throw new ApiError(r.status, r.status < 500 || r.status === 503 ? (data?.message ?? 'ทำรายการไม่สำเร็จ') : 'ระบบขัดข้อง ลองใหม่อีกครั้ง');
+  return data as T;
+}
+/** token หมดอายุถือว่ายังไม่เข้าสู่ระบบ */
+export const getMe = cache(async (): Promise<Me | null> => {
+  if (!(await cookies()).has(SESSION)) return null;
+  try { return await api<Me>('/me'); } catch (e) { if (e instanceof ApiError && e.status === 401) return null; throw e; }
+});
+export async function requireMe(next: string) { return (await getMe()) ?? redirect(`/login?next=${encodeURIComponent(next)}`); }
+export const orNull = async <T,>(p: Promise<T>) => { try { return await p; } catch (e) { if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null; throw e; } };

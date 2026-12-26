@@ -1,0 +1,9 @@
+/* ค่าจาก DESIGN.md ความหมายของสีต้องเหมือนกันทุกหน้า */
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff; --color-bg: #f7f8fa; --color-line: #e8ebf0; --color-ink: #161b22; --color-gray: #596577;
+  --color-accent: #2563eb; --color-ok: #15803d; --color-ok-bg: #dcfce7; --color-warn: #92400e; --color-warn-bg: #fef3c7; --color-warn-solid: #d97706;
+  --color-bad: #b91c1c; --color-bad-bg: #fee2e2; --color-info: #1d4ed8; --color-info-bg: #dbeafe; --color-like: #e11d48;
+  --font-display: var(--font-bai), sans-serif; --font-body: var(--font-plex), sans-serif;
+  --radius-s: 6px; --radius-l: 20px;
+}

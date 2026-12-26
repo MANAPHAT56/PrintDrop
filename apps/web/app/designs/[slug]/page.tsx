@@ -1,0 +1,41 @@
+import { canShowInterest, DESIGN_STATUS_LABEL, type DesignDetail, REPORT_REASONS } from '@printdrop/shared';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { cache } from 'react';
+import { DesignBadge, Meter, Panel, RankBadge, Stepper } from '@/components/ui';
+import { ActionForm } from '@/components/ui/action-form';
+import { FollowButton, InterestButton, LikeButton } from '@/features/designs/design-card';
+import { ShareBox } from '@/features/designs/share-box';
+import { addComment, deleteComment, report } from '@/lib/actions';
+import { api, orNull } from '@/lib/api';
+import { baht, thaiDate } from '@/lib/format';
+
+const load = cache((slug: string) => orNull(api<DesignDetail>(`/designs/${encodeURIComponent(slug)}`)));
+export async function generateMetadata({ params }: PageProps<'/designs/[slug]'>): Promise<Metadata> { const d = await load((await params).slug); return d ? { title: d.name, description: d.description } : {}; }
+const Reasons = () => <label>เหตุผล<select name="reason" required defaultValue=""><option value="" disabled>เลือกเหตุผล</option>{Object.entries(REPORT_REASONS).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>;
+
+export default async function DesignPage({ params }: PageProps<'/designs/[slug]'>) {
+  const d = await load((await params).slug); if (!d) notFound();
+  const c = d.campaign, next = `/designs/${d.slug}`;
+  return (
+    <>
+      <section className="grid items-center gap-8 py-6 md:grid-cols-2">
+        <img src={d.imageUrl} alt={d.name} className="aspect-4/3 w-full rounded-l bg-line object-cover" />
+        <div className="grid gap-3"><h1>{d.name}</h1>
+          <div className="flex flex-wrap items-center gap-3"><Link className="link" href={`/designers/${d.designer.id}`}>{d.designer.name}</Link><RankBadge rank={d.designer.rank} /><FollowButton id={d.designer.id} following={d.following} next={next} /></div>
+          <p><DesignBadge status={d.status} /></p><p>{d.description}</p>
+          {c && <div><p className="font-display text-2xl font-bold">{baht(c.priceSatang)}</p><Meter paid={c.paid} goal={c.goal} /><p><b>ชำระแล้ว {c.paid} จาก {c.goal} ชิ้น</b> · ปิดจอง {thaiDate(c.closesAt)}</p><p className="text-sm text-gray">ผลิตโดย {c.shop.name} ใช้เวลาประมาณ {c.leadDays} วันหลังปิดจอง</p></div>}
+          {c?.open ? <><Link className="btn justify-self-start" href={`/checkout/${d.slug}`}>พรีออเดอร์ {baht(c.priceSatang)}</Link><p className="text-sm text-gray">ยอดไม่ถึง {c.goal} ชิ้น ระบบคืนเงินที่จ่ายมาเต็มจำนวน</p></> : canShowInterest(d.status) && <><InterestButton d={d} next={next} /><p className="text-sm text-gray">สนใจซื้อไม่ใช่คำสั่งซื้อ</p></>}
+          <LikeButton d={d} next={next} /></div>
+      </section>
+      <Panel title="ความสนใจและยอดจอง"><dl className="grid grid-cols-2 gap-4 md:grid-cols-4">{[['ถูกใจ', d.likes], ['สนใจซื้อ', d.interests], ['แชร์', d.shares], ['จองที่จ่ายเงินแล้ว', c?.paid ?? 0]].map(([k, v]) => <div key={k}><dt className="text-sm text-gray">{k}</dt><dd className="font-display text-2xl font-bold">{v}</dd></div>)}</dl><p className="mt-3 text-sm text-gray">แต่ละยอดนับแยกกัน การผลิตดูจากยอดจองที่จ่ายเงินแล้วเท่านั้น</p></Panel>
+      {c && <Panel title="ติดตามแคมเปญ"><Stepper status={d.status} /></Panel>}
+      <div id="share"><Panel title="แชร์"><ShareBox id={d.id} slug={d.slug} name={d.name} designer={d.designer.name} imageUrl={d.imageUrl} line={c?.open ? `${baht(c.priceSatang)} · จองแล้ว ${c.paid}/${c.goal}` : `สถานะ: ${DESIGN_STATUS_LABEL[d.status]}`} cta={c?.open ? 'เปิดจองแล้ววันนี้' : 'เข้าไปดูผลงานนี้'} /></Panel></div>
+      <div id="comments"><Panel title={`ความคิดเห็น (${d.comments})`}>
+        <ul className="mb-5 divide-y divide-line">{d.commentList.map((m) => <li key={m.id} className="flex flex-wrap items-start justify-between gap-3 py-3"><p className="min-w-0 flex-1 wrap-anywhere"><b>{m.author}</b><br />{m.text}</p>{m.mine ? <ActionForm action={deleteComment} className="" fields={{ id: m.id }} tone="btn-alt text-sm" submit="ลบ" /> : <details><summary className="cursor-pointer text-sm text-bad">รายงาน</summary><ActionForm action={report} className="mt-2 grid gap-2" fields={{ commentId: m.id, next }} tone="btn-bad" submit="ส่งรายงาน"><Reasons /></ActionForm></details>}</li>)}</ul>
+        <ActionForm action={addComment} fields={{ id: d.id, next }} submit="โพสต์"><label>ความคิดเห็น<input name="text" required maxLength={300} /></label></ActionForm></Panel></div>
+      <details className="mt-6"><summary className="cursor-pointer text-bad">รายงานโพสต์นี้</summary><div className="panel mt-3"><ActionForm action={report} fields={{ designId: d.id, next }} tone="btn-bad" submit="ส่งรายงาน"><Reasons /><label>รายละเอียด<input name="detail" maxLength={300} /></label></ActionForm></div></details>
+    </>
+  );
+}

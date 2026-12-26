@@ -1,0 +1,70 @@
+'use server';
+import type { ActionState } from '@/components/ui/action-form';
+import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { api, ApiError, SESSION } from './api';
+
+const str = (d: FormData, k: string) => String(d.get(k) ?? '').trim(), seg = (d: FormData, k: string) => encodeURIComponent(str(d, k));
+/** รับเฉพาะเส้นทางภายในเว็บ กันการพาไปเว็บอื่น */
+const localPath = (v: string) => (/^\/(?![/\\])/.test(v) ? v : '/');
+
+async function run(work: () => Promise<unknown>, ok?: string, next?: string): Promise<ActionState> {
+  try { await work(); }
+  catch (e) {
+    if (!(e instanceof ApiError)) throw e;
+    if (e.status === 401) redirect(`/login?next=${encodeURIComponent(next ?? '/')}`);
+    return { error: e.message };
+  }
+  revalidatePath('/', 'layout');
+  return { ok };
+}
+
+export async function devLogin(_: ActionState, d: FormData): Promise<ActionState> {
+  let token = '';
+  const r = await run(async () => { token = (await api<{ token: string }>('/auth/dev-login', { method: 'POST', body: { userId: str(d, 'userId') } })).token; });
+  if (r?.error) return r;
+  (await cookies()).set(SESSION, token, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 8 * 3600 });
+  redirect(localPath(str(d, 'next')));
+}
+export async function logout() { (await cookies()).delete(SESSION); redirect('/'); }
+
+const toggle = (path: string) => async (_: ActionState, d: FormData) => run(() => api(path.replace(':id', seg(d, 'id')), { method: d.get('on') === '1' ? 'DELETE' : 'PUT' }), undefined, localPath(str(d, 'next')));
+export async function toggleLike(p: ActionState, d: FormData) { return toggle('/designs/:id/like')(p, d); }
+export async function toggleInterest(p: ActionState, d: FormData) { return toggle('/designs/:id/interest')(p, d); }
+export async function toggleFollow(p: ActionState, d: FormData) { return toggle('/designers/:id/follow')(p, d); }
+export async function addComment(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/comments`, { method: 'POST', body: { text: str(d, 'text') } }), 'โพสต์แล้ว', localPath(str(d, 'next'))); }
+export async function deleteComment(_: ActionState, d: FormData) { return run(() => api(`/comments/${seg(d, 'id')}`, { method: 'DELETE' })); }
+export async function report(_: ActionState, d: FormData) {
+  return run(() => api('/reports', { method: 'POST', body: { reason: str(d, 'reason'), detail: str(d, 'detail') || undefined, designId: str(d, 'designId') || undefined, commentId: str(d, 'commentId') || undefined } }), 'ส่งรายงานแล้ว', localPath(str(d, 'next')));
+}
+export async function countShare(designId: string, channel: string) { try { await api(`/designs/${encodeURIComponent(designId)}/shares`, { method: 'POST', body: { channel } }); } catch (e) { if (!(e instanceof ApiError)) throw e; } }
+
+export async function createOrder(_: ActionState, d: FormData): Promise<ActionState> {
+  let id = '';
+  const r = await run(async () => { id = (await api<{ id: string }>('/orders', { method: 'POST', body: { campaignId: str(d, 'campaignId'), quantity: Number(d.get('quantity')), payMode: str(d, 'payMode'), method: str(d, 'method'), address: str(d, 'address') } })).id; });
+  if (r?.error) return r;
+  redirect(`/orders/${id}`);
+}
+export async function simulatePayment(_: ActionState, d: FormData) { return run(() => api(`/payments/${seg(d, 'id')}/simulate`, { method: 'POST', body: { outcome: str(d, 'outcome') } })); }
+export async function requestRefund(_: ActionState, d: FormData) { return run(() => api(`/orders/${seg(d, 'id')}/refund-request`, { method: 'POST', body: { reason: str(d, 'reason') } })); }
+export async function review(_: ActionState, d: FormData) { return run(() => api(`/orders/${seg(d, 'id')}/review`, { method: 'POST', body: { designScore: Number(d.get('designScore')), shopScore: Number(d.get('shopScore')), text: str(d, 'text') } })); }
+
+export async function createDesign(_: ActionState, d: FormData) {
+  return run(async () => {
+    const image = new FormData(); image.set('image', d.get('image') as File);
+    const { imageKey } = await api<{ imageKey: string }>('/files/images', { method: 'POST', body: image });
+    await api('/designs', { method: 'POST', body: { name: str(d, 'name'), description: str(d, 'description'), category: str(d, 'category'), imageKey, ownsRights: d.get('ownsRights') === 'on' } });
+  }, 'ส่งให้ทีมงานตรวจแล้ว');
+}
+export async function advanceDesign(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/advance`, { method: 'POST' })); }
+export async function moderate(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/moderate`, { method: 'POST', body: { approve: d.get('approve') === '1' } })); }
+export async function quote(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/quotes`, { method: 'POST', body: { unitCostSatang: Math.round(Number(d.get('cost')) * 100), moq: Number(d.get('moq')), leadDays: Number(d.get('leadDays')), terms: str(d, 'terms') } }), 'ส่งใบเสนอราคาแล้ว'); }
+export async function openCampaign(_: ActionState, d: FormData): Promise<ActionState> {
+  const closes = new Date(`${str(d, 'closes')}T23:59:59+07:00`);
+  if (Number.isNaN(+closes)) return { error: 'เลือกวันปิดจอง' };
+  return run(() => api('/campaigns', { method: 'POST', body: { quoteId: str(d, 'quoteId'), priceSatang: Math.round(Number(d.get('price')) * 100), goal: Number(d.get('goal')), closesAt: closes.toISOString(), sampleConfirmed: d.get('sample') === 'on' } }));
+}
+export async function closeCampaign(_: ActionState, d: FormData) { return run(() => api(`/campaigns/${seg(d, 'id')}/close`, { method: 'POST' })); }
+export async function advanceCampaign(_: ActionState, d: FormData) { return run(() => api(`/campaigns/${seg(d, 'id')}/advance`, { method: 'POST' })); }
+export async function approveRefund(_: ActionState, d: FormData) { return run(() => api(`/orders/${seg(d, 'id')}/refund`, { method: 'POST' })); }
