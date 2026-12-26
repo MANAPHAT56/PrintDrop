@@ -21,7 +21,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
           {me ? <form action={logout} className="flex items-center gap-3"><span className="text-sm text-gray">{me.name}</span><button className="btn-alt">ออก</button></form> : <Link href="/login" className="btn-alt">เข้าสู่ระบบ</Link>}
         </header>
         <main className="mx-auto min-h-[70vh] max-w-6xl px-5 pb-16">{children}</main>
-        <footer className="bg-ink px-5 py-8 text-center text-sm text-line">ระบบอยู่ระหว่างพัฒนา การชำระเงินเป็นแบบจำลอง ไม่มีการตัดเงินจริง</footer>
+        <footer className="bg-ink px-5 py-8 text-center text-sm text-line">ระบบอยู่ระหว่างพัฒนา การชำระเงินเป็นแบบจำลอง ไม่มีการตัดเงินจริง · <Link className="link" href="/credits">เครดิตภาพ</Link></footer>
       </body>
     </html>
   );

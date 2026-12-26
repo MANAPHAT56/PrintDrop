@@ -37,7 +37,7 @@ test('production ไม่ยอมใช้ login หรือการจ่�
 });
 
 test('สิทธิ์: ต้อง login, token ปลอมใช้ไม่ได้, บทบาทต้องตรง', async () => {
-  const { id } = await detail('sprout-bot');
+  const { id } = await detail('pumpkin-jar');
   assert.equal((await t.call(null, 'PUT', `/designs/${id}/like`)).status, 401);
   assert.equal((await fetch(t.base + '/me', { headers: { authorization: 'Bearer a.b.c' } })).status, 401);
   assert.equal((await t.call(DEMO.ploy, 'GET', '/designs/pending')).status, 403);
@@ -45,12 +45,12 @@ test('สิทธิ์: ต้อง login, token ปลอมใช้ไม�
 });
 
 test('like กับสนใจซื้อแยกกัน และนับหนึ่งครั้งต่อบัญชี', async () => {
-  const d = await detail('sprout-bot');
+  const d = await detail('pumpkin-jar');
   for (let i = 0; i < 3; i++) assert.equal((await t.call(DEMO.ploy, 'PUT', `/designs/${d.id}/like`)).status, 204);
-  const a = await detail('sprout-bot', DEMO.ploy);
+  const a = await detail('pumpkin-jar', DEMO.ploy);
   assert.deepEqual([a.likes, a.interests, a.liked, a.interested], [d.likes + 1, d.interests, true, false]);
   await t.call(DEMO.ploy, 'PUT', `/designs/${d.id}/interest`);
-  assert.equal((await detail('sprout-bot')).interests, d.interests + 1);
+  assert.equal((await detail('pumpkin-jar')).interests, d.interests + 1);
   assert.equal((await t.call(DEMO.ploy, 'PUT', `/designs/${(await detail('cat-pilot')).id}/interest`)).status, 409, 'เปิดจองแล้วใช้สนใจซื้อไม่ได้');
 });
 
