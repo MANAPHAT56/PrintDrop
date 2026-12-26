@@ -42,7 +42,7 @@
 
 ## Token อื่น
 ฟอนต์ Bai Jamjuree (หัวข้อ), IBM Plex Sans Thai (เนื้อหา) · ระยะ 8, 16, 24, 40, 72px · มุม 6 / 20px
-แหล่งจริงคือ `:root` ใน `css/tokens.css`
+แหล่งจริงคือ `:root` ใน `css/tokens.css` (mockup) และ `apps/web/styles/tokens.css` (ระบบจริง) แก้สีต้องแก้ทั้งสองไฟล์
 
 ## กฎข้อมูล
 ยอดจองนับเฉพาะรายการที่ชำระเงินสำเร็จ ไม่นับ Like

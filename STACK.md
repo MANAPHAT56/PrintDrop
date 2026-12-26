@@ -8,13 +8,28 @@
 | ไฟล์ STL และรูป | Cloudflare R2 แยก bucket สาธารณะกับ private |
 | ชำระเงิน | MockPaymentProvider |
 
+## สถานะการทำ
+| ส่วน | ตอนนี้ | ที่เหลือ |
+|---|---|---|
+| Frontend | Next.js 16, TypeScript, Tailwind 4 | OpenNext และ deploy ขึ้น Workers |
+| Backend | NestJS 12 | เลือกที่ deploy |
+| Database | Prisma 7 กับ PostgreSQL 17 ในเครื่อง | สร้าง Supabase แล้วเปลี่ยน `DATABASE_URL` |
+| Auth | API ตรวจ JWT และ Role มีโค้ดตรวจของ Supabase แต่ยังไม่ได้ลองกับโปรเจกต์จริง ในเครื่องใช้ login จำลอง | หน้าสมัครและ login ของ Supabase |
+| ไฟล์ | รูปสาธารณะเก็บในเครื่อง (`ImageStorage`) | R2, ไฟล์ STL, NDA, signed URL และ log |
+| ชำระเงิน | MockPaymentProvider | ผู้ให้บริการจริงและ endpoint รับ webhook |
+| ป้องกันเว็บ | ยังไม่มี rate limiting | WAF, rate limiting, Turnstile |
+
+- Role เชื่อจากตาราง `User` เท่านั้น ไม่เชื่อ metadata ใน JWT
+- API ไม่ยอมเปิดเมื่อ `NODE_ENV=production` แล้วยังเปิด login หรือการจ่ายเงินจำลอง และเมื่อไม่เปิดการจ่ายเงินจำลองจะไม่รับจอง
+
 ## Cloudflare
 - DNS, CDN, SSL, WAF และ rate limiting หน้าเว็บกับ API
 - R2: NestJS ตรวจสิทธิ์และ NDA ก่อนออก signed URL อายุสั้น และบันทึก log
 - Turnstile: สมัครสมาชิก login รายงาน และฟอร์มติดต่อ
 
 ## โมดูล NestJS
-auth, users, designs, shops, quotes, campaigns, orders, payments, reviews, files
+auth, designs, shops, campaigns, orders, payments, reviews, files
+(users อยู่ใน auth และโปรไฟล์อยู่ใน designs ส่วน quotes อยู่ใน shops)
 
 ## ชำระเงินจำลอง
 - interface `PaymentProvider`: createPayment, refund, handleWebhook
@@ -23,11 +38,12 @@ auth, users, designs, shops, quotes, campaigns, orders, payments, reviews, files
 
 ## คะแนนร้าน
 - รีวิวได้เฉพาะคำสั่งผลิตที่ส่งมอบแล้ว หนึ่งรีวิวต่อหนึ่งงาน
+- รีวิวมีสองคะแนน: ผลงาน (ขึ้นโปรไฟล์ดีไซเนอร์) และร้านผลิต
 - อันดับคะแนน = (เฉลี่ย × จำนวนรีวิว + 4.5 × 10) / (จำนวนรีวิว + 10)
 - ยอดนิยม = จำนวนงานสำเร็จ
 
-## โครงสร้างโค้ดเมื่อพัฒนาจริง
+## โครงสร้างโค้ด
 - `apps/web` (Next.js): `app/` route, `features/<domain>/`, `components/ui/`, `styles/tokens.css`
-- `apps/api` (NestJS): หนึ่งโมดูลต่อหนึ่งโดเมน แยก controller, service, repository, dto
+- `apps/api` (NestJS): หนึ่งโมดูลต่อหนึ่งโดเมน แยก controller กับ service ใช้ Prisma ตรงใน service และตรวจข้อมูลเข้าด้วย zod จาก `packages/shared`
 - `packages/shared`: type และค่าคงที่ที่ใช้ร่วมกัน เช่น สถานะแคมเปญ
 - แนวทางของ mockup ปัจจุบันอยู่ใน `README.md`

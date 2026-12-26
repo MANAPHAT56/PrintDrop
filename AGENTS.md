@@ -17,15 +17,18 @@
 - ถ้าเอกสารกับโค้ดไม่ตรงกัน ให้แจ้งผู้ใช้ ห้ามเดา
 
 ## สถานะปัจจุบัน
-มีเฉพาะ mockup หน้าบ้าน ยังไม่มี `package.json`, test อัตโนมัติ, linter หรือ build
-ตัวอย่างคำสั่ง PHP และ npm ใน `AI_GIT_WORKFLOW.md` เป็นเพียงตัวอย่าง ห้ามรายงานว่ารันผ่าน
+- ระบบจริงอยู่ใน `apps/api`, `apps/web`, `packages/shared` รันในเครื่องได้ ยังไม่ได้เชื่อม Supabase, R2 หรือ Cloudflare (ดู `STACK.md`)
+- mockup (`index.html`, `css/`, `js/`) เป็นต้นแบบหน้าจอ
+- มี test ของ API และ build แล้ว ยังไม่มี linter และ test อัตโนมัติของหน้าเว็บ
+- ใช้คำสั่งใน `README.md` ตัวอย่างคำสั่ง PHP และ npm ใน `AI_GIT_WORKFLOW.md` เป็นเพียงตัวอย่าง ห้ามรายงานว่ารันผ่าน
 
 ## ตรวจก่อน commit
-- `node --check <ไฟล์.js>` ทุกไฟล์ที่แก้
-- เปิด `index.html` ตรวจหน้าที่แก้ทั้งจอคอมและมือถือ และดูว่าไม่มี error ใน console
+- พฤติกรรม คำสั่ง หรือโครงสร้างเปลี่ยน ให้แก้ไฟล์ .md ที่เกี่ยวข้องในงานเดียวกัน
+- ระบบจริง: `npm test` และ `npm run build` ถ้าแก้หน้าเว็บให้เปิดดูทั้งจอคอมและมือถือ และดูว่าไม่มี error ใน console
+- mockup: `node --check <ไฟล์.js>` ทุกไฟล์ที่แก้ แล้วเปิด `index.html` ตรวจหน้าที่แก้ทั้งจอคอมและมือถือ และดูว่าไม่มี error ใน console
 
 ## Commit scope
-`feed` `shops` `designer` `checkout` `dashboard` `ui` `tokens` `data` `docs`
+`api` `web` `shared` `db` `feed` `shops` `designer` `checkout` `dashboard` `ui` `tokens` `data` `docs`
 
 ตัวอย่าง: `fix(feed): keep post actions aligned across cards`
 
