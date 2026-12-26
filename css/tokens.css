@@ -1,0 +1,11 @@
+/* แหล่งเดียวของสี ฟอนต์ ระยะ และมุม */
+:root{
+  color-scheme:light;
+  --white:#FFFFFF;--bg:#F7F8FA;--line:#E8EBF0;--ink:#161B22;--gray:#596577;
+  --accent:#2563EB;--accent-light:#93C5FD;
+  --ok:#15803D;--ok-bg:#DCFCE7;--warn:#92400E;--warn-bg:#FEF3C7;--warn-solid:#D97706;
+  --bad:#B91C1C;--bad-bg:#FEE2E2;--info:#1D4ED8;--info-bg:#DBEAFE;
+  --like:#E11D48;--star:#D97706;
+  --font-display:'Bai Jamjuree',sans-serif;--font-body:'IBM Plex Sans Thai',sans-serif;
+  --s1:8px;--s2:16px;--s3:24px;--s4:40px;--s5:72px;--r-s:6px;--r-l:20px;
+}

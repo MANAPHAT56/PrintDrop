@@ -1,0 +1,146 @@
+import { randomBytes } from 'node:crypto';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { canShowInterest, COUNTED_ORDER_STATUSES, DESIGNER_NEXT, type createDesignInput, type DesignCard, type DesignDetail, type listDesignsQuery, type Me, rankOf, type reportInput } from '@printdrop/shared';
+import type { z } from 'zod';
+import { isUniqueViolation, PrismaService } from '../common/prisma.service.js';
+import { ImageStorage } from '../files/files.js';
+import { Prisma } from '../generated/prisma/client.js';
+
+const PAGE_SIZE = 24, counted = [...COUNTED_ORDER_STATUSES];
+const include = {
+  designer: { select: { id: true, name: true } },
+  campaign: { include: { shop: { select: { id: true, name: true } }, quote: { select: { leadDays: true } } } },
+  _count: { select: { likes: true, interests: true, shares: true, comments: { where: { deletedAt: null } } } },
+} satisfies Prisma.DesignInclude;
+type Row = Prisma.DesignGetPayload<{ include: typeof include }>;
+
+@Injectable()
+export class DesignsService {
+  constructor(private readonly db: PrismaService, private readonly images: ImageStorage) {}
+
+  /** จำนวนชิ้นที่จ่ายแล้วต่อแคมเปญ คำนวณจากคำสั่งซื้อเสมอ */
+  async paidUnits(campaignIds: string[]) {
+    const rows = await this.db.order.groupBy({ by: ['campaignId'], where: { campaignId: { in: campaignIds }, status: { in: counted } }, _sum: { quantity: true } });
+    return new Map(rows.map((r) => [r.campaignId, r._sum.quantity ?? 0]));
+  }
+
+  async ranks(designerIds: string[]) {
+    const rows = await this.db.$queryRaw<{ id: string; completed: number; units: number }[]>`
+      SELECT d."designerId" AS id, count(DISTINCT d.id) FILTER (WHERE d.status = 'COMPLETED')::int AS completed, coalesce(sum(o.quantity), 0)::int AS units
+      FROM "Design" d LEFT JOIN "Campaign" c ON c."designId" = d.id LEFT JOIN "Order" o ON o."campaignId" = c.id AND o.status::text = ANY(${counted})
+      WHERE d."designerId" = ANY(${designerIds}::uuid[]) GROUP BY 1`;
+    return new Map(rows.map((r) => [r.id, rankOf(r.completed, r.units)]));
+  }
+
+  private async cards(rows: Row[], user?: Me): Promise<DesignCard[]> {
+    const ids = rows.map((r) => r.id), designers = [...new Set(rows.map((r) => r.designerId))], mine = { userId: user?.id, designId: { in: ids } };
+    const [paid, ranks, liked, interested, following] = await Promise.all([
+      this.paidUnits(rows.flatMap((r) => r.campaign?.id ?? [])), this.ranks(designers),
+      user ? this.db.like.findMany({ where: mine }) : [], user ? this.db.interest.findMany({ where: mine }) : [],
+      user ? this.db.follow.findMany({ where: { followerId: user.id, designerId: { in: designers } } }) : [],
+    ]);
+    const likedIds = new Set(liked.map((x) => x.designId)), interestedIds = new Set(interested.map((x) => x.designId)), followingIds = new Set(following.map((x) => x.designerId));
+    return rows.map((r) => ({
+      id: r.id, slug: r.slug, name: r.name, description: r.description, category: r.category, imageUrl: r.imageUrl, status: r.status,
+      designer: { ...r.designer, rank: ranks.get(r.designerId) ?? 'Bronze' },
+      likes: r._count.likes, interests: r._count.interests, shares: r._count.shares, comments: r._count.comments,
+      liked: likedIds.has(r.id), interested: interestedIds.has(r.id), following: followingIds.has(r.designerId),
+      campaign: r.campaign && {
+        id: r.campaign.id, priceSatang: r.campaign.priceSatang, goal: r.campaign.goal, paid: paid.get(r.campaign.id) ?? 0, closesAt: r.campaign.closesAt.toISOString(),
+        open: r.status === 'PREORDER' && !r.campaign.closedAt && r.campaign.closesAt > new Date(), shop: r.campaign.shop, leadDays: r.campaign.quote.leadDays,
+      },
+    }));
+  }
+
+  async list(q: z.infer<typeof listDesignsQuery>, user?: Me) {
+    const count = (table: 'Like' | 'Interest', extra = Prisma.empty) => Prisma.sql`(SELECT count(*) FROM ${Prisma.raw(`"${table}"`)} x WHERE x."designId" = d.id ${extra}) DESC,`;
+    // กำลังมาแรง = ไลค์ใน 7 วันล่าสุด
+    const order = { trending: count('Like', Prisma.sql`AND x."createdAt" > now() - interval '7 days'`), likes: count('Like'), interests: count('Interest'), latest: Prisma.empty }[q.sort];
+    const ids = await this.db.$queryRaw<{ id: string }[]>`
+      SELECT d.id FROM "Design" d WHERE d.moderation = 'APPROVED'
+      ${q.category ? Prisma.sql`AND d.category = ${q.category}` : Prisma.empty} ${q.status ? Prisma.sql`AND d.status::text = ${q.status}` : Prisma.empty}
+      ORDER BY ${order} d."createdAt" DESC, d.id LIMIT ${PAGE_SIZE + 1} OFFSET ${(q.page - 1) * PAGE_SIZE}`;
+    const pageIds = ids.slice(0, PAGE_SIZE).map((x) => x.id), rows = new Map((await this.db.design.findMany({ where: { id: { in: pageIds } }, include })).map((r) => [r.id, r]));
+    return { items: await this.cards(pageIds.flatMap((id) => rows.get(id) ?? []), user), hasMore: ids.length > PAGE_SIZE };
+  }
+
+  async detail(slug: string, user?: Me): Promise<DesignDetail> {
+    const row = await this.db.design.findUnique({ where: { slug }, include });
+    // ผลงานที่ยังไม่อนุมัติเห็นเฉพาะเจ้าของและทีมงาน
+    if (!row || (row.moderation !== 'APPROVED' && row.designerId !== user?.id && user?.role !== 'ADMIN')) throw new NotFoundException('ไม่พบผลงานนี้');
+    const [[card], comments] = await Promise.all([this.cards([row], user), this.db.comment.findMany({ where: { designId: row.id, deletedAt: null }, include: { author: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 100 })]);
+    return { ...card, commentList: comments.map((c) => ({ id: c.id, text: c.text, author: c.author.name, mine: c.authorId === user?.id, createdAt: c.createdAt.toISOString() })) };
+  }
+
+  mine(user: Me) { return this.db.design.findMany({ where: { designerId: user.id }, orderBy: { createdAt: 'desc' }, include: { quotes: { include: { shop: { select: { name: true } } } } } }); }
+  pending() { return this.db.design.findMany({ where: { moderation: 'PENDING' }, orderBy: { createdAt: 'asc' }, include: { designer: { select: { name: true } } } }); }
+
+  async profile(id: string, user?: Me) {
+    const u = await this.db.user.findFirst({ where: { id, role: 'DESIGNER' }, include: { _count: { select: { followers: true } } } });
+    if (!u) throw new NotFoundException('ไม่พบดีไซเนอร์นี้');
+    const [rows, ranks, reviews, follow] = await Promise.all([
+      this.db.design.findMany({ where: { designerId: id, moderation: 'APPROVED' }, include, orderBy: { createdAt: 'desc' }, take: 100 }), this.ranks([id]),
+      this.db.review.findMany({ where: { order: { campaign: { design: { designerId: id } } } }, include: { order: { select: { buyer: { select: { name: true } }, campaign: { select: { design: { select: { name: true } } } } } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
+      user ? this.db.follow.count({ where: { followerId: user.id, designerId: id } }) : 0,
+    ]);
+    return { id, name: u.name, bio: u.bio, rank: ranks.get(id) ?? 'Bronze', followers: u._count.followers, following: follow > 0, designs: await this.cards(rows, user),
+      reviews: reviews.map((r) => ({ id: r.id, score: r.designScore, text: r.text, author: r.order.buyer.name, design: r.order.campaign.design.name })) };
+  }
+
+  async create(input: z.infer<typeof createDesignInput>, user: Me) {
+    if (!(await this.images.exists(input.imageKey))) throw new BadRequestException('ไม่พบภาพที่อัปโหลด');
+    return this.db.design.create({ data: { slug: randomBytes(6).toString('hex'), designerId: user.id, name: input.name, description: input.description, category: input.category, imageUrl: `/files/images/${input.imageKey}` }, select: { id: true, slug: true } });
+  }
+
+  async moderate(id: string, approve: boolean) {
+    const { count } = await this.db.design.updateMany({ where: { id, moderation: 'PENDING' }, data: { moderation: approve ? 'APPROVED' : 'REJECTED' } });
+    if (!count) throw new ConflictException('ผลงานนี้ตรวจไปแล้วหรือไม่มีอยู่');
+  }
+
+  async advance(id: string, user: Me) {
+    const d = await this.visible(id);
+    if (d.designerId !== user.id) throw new ForbiddenException('แก้ได้เฉพาะผลงานของคุณ');
+    const next = DESIGNER_NEXT[d.status];
+    if (!next) throw new ConflictException('ผลงานอยู่ในขั้นที่เลื่อนเองไม่ได้');
+    const { count } = await this.db.design.updateMany({ where: { id, status: d.status }, data: { status: next } });
+    if (!count) throw new ConflictException('สถานะเปลี่ยนไปแล้ว ลองใหม่');
+    return { status: next };
+  }
+
+  private async visible(id: string) {
+    const d = await this.db.design.findFirst({ where: { id, moderation: 'APPROVED' } });
+    if (!d) throw new NotFoundException('ไม่พบผลงานนี้');
+    return d;
+  }
+
+  async like(designId: string, user: Me, on: boolean) {
+    await this.visible(designId);
+    if (on) await this.db.like.createMany({ data: { designId, userId: user.id }, skipDuplicates: true });
+    else await this.db.like.deleteMany({ where: { designId, userId: user.id } });
+  }
+  async interest(designId: string, user: Me, on: boolean) {
+    const d = await this.visible(designId);
+    if (!on) { await this.db.interest.deleteMany({ where: { designId, userId: user.id } }); return; }
+    if (!canShowInterest(d.status)) throw new ConflictException('ผลงานนี้เปิดจองหรือปิดไปแล้ว');
+    await this.db.interest.createMany({ data: { designId, userId: user.id }, skipDuplicates: true });
+  }
+  async follow(designerId: string, user: Me, on: boolean) {
+    if (!on) { await this.db.follow.deleteMany({ where: { designerId, followerId: user.id } }); return; }
+    if (designerId === user.id) throw new BadRequestException('ติดตามตัวเองไม่ได้');
+    if (!(await this.db.user.count({ where: { id: designerId, role: 'DESIGNER' } }))) throw new NotFoundException('ไม่พบดีไซเนอร์นี้');
+    await this.db.follow.createMany({ data: { designerId, followerId: user.id }, skipDuplicates: true });
+  }
+  async share(designId: string, channel: string) { await this.visible(designId); await this.db.share.create({ data: { designId, channel } }); }
+
+  async comment(designId: string, text: string, user: Me) { await this.visible(designId); return this.db.comment.create({ data: { designId, authorId: user.id, text }, select: { id: true } }); }
+  async deleteComment(id: string, user: Me) {
+    const { count } = await this.db.comment.updateMany({ where: { id, deletedAt: null, ...(user.role === 'ADMIN' ? {} : { authorId: user.id }) }, data: { deletedAt: new Date() } });
+    if (!count) throw new NotFoundException('ไม่พบความคิดเห็นของคุณ');
+  }
+  async report(input: z.infer<typeof reportInput>, user: Me) {
+    if (input.designId) await this.visible(input.designId);
+    else if (!(await this.db.comment.count({ where: { id: input.commentId, deletedAt: null } }))) throw new NotFoundException('ไม่พบความคิดเห็นนี้');
+    try { await this.db.report.create({ data: { ...input, reporterId: user.id } }); }
+    catch (e) { if (isUniqueViolation(e)) throw new ConflictException('คุณรายงานรายการนี้แล้ว'); throw e; }
+  }
+}

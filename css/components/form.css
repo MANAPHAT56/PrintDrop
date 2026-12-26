@@ -1,0 +1,9 @@
+.form{display:grid;gap:var(--s2);max-width:480px}
+input:not([type=radio]),select{font:inherit;padding:10px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--white)}
+.form input:not([type=checkbox]),.form select{width:100%}
+.form label:has([type=checkbox]){display:flex;gap:12px;align-items:baseline}
+.filters{display:flex;gap:var(--s1);flex-wrap:wrap;margin-bottom:var(--s3)}
+.filters button.on:not(.btn){background:var(--ink);color:var(--white)}
+.pay{display:grid;gap:var(--s2);max-width:480px}
+.pay label:has([type=radio]){display:flex;gap:12px;border:1.5px solid var(--line);border-radius:var(--r-s);padding:12px}
+.pay input:not([type=radio]){width:100%}

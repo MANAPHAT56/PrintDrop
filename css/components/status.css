@@ -1,0 +1,9 @@
+.st{display:inline-block;border-radius:99px;padding:1px 10px;font-size:.82rem;font-weight:600;white-space:nowrap;background:var(--line);color:var(--ink)}
+.st.ok{background:var(--ok-bg);color:var(--ok)}
+.st.warn{background:var(--warn-bg);color:var(--warn)}
+.st.bad{background:var(--bad-bg);color:var(--bad)}
+.st.info{background:var(--info-bg);color:var(--info)}
+.rank{display:inline-block;border-radius:99px;padding:1px 10px;font:700 .75rem var(--font-display);white-space:nowrap;vertical-align:middle}
+.rank.Bronze{background:#F3E2D3;color:#7C3F12}.rank.Silver{background:#E2E8F0;color:#334155}
+.rank.Gold{background:#FDE68A;color:#713F12}.rank.Platinum{background:#334155;color:#fff}
+.stars{color:var(--star);letter-spacing:2px;font-size:1.1rem}

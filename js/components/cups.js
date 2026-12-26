@@ -1,0 +1,3 @@
+{const cup=([name,rule,icon],locked)=>`<div class="cup${locked?' locked':''}"><svg viewBox="0 0 72 80" aria-hidden="true"><path d="M22 50L14 78l12-6 8 8 4-26zM50 50l8 28-12-6-8 8-4-26z" fill="#161B22"/><circle cx="36" cy="32" r="30" fill="#EAB308"/><circle cx="36" cy="32" r="23" fill="#F7F8FA"/><text x="36" y="42" font-size="28" text-anchor="middle" fill="#161B22">${icon}</text></svg><h3>${name}</h3><small class="muted">${rule}</small></div>`;
+// owned = ลำดับถ้วยที่ได้แล้ว ไม่ส่งค่า = แสดงทุกถ้วย
+App.ui.cups=owned=>`<div class="cups">${App.data.cups.map((c,i)=>cup(c,!!owned&&!owned.includes(i))).join('')}</div>`}

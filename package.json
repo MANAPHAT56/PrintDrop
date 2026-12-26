@@ -1,0 +1,15 @@
+{
+  "name": "printdrop",
+  "private": true,
+  "workspaces": ["packages/*", "apps/*"],
+  "engines": { "node": ">=22.19" },
+  "scripts": {
+    "db": "npm run db -w @printdrop/api",
+    "db:setup": "npm run build:shared && npm run db:setup -w @printdrop/api",
+    "build:shared": "npm run build -w @printdrop/shared",
+    "dev:api": "npm run build:shared && npm run dev -w @printdrop/api",
+    "dev:web": "npm run build:shared && npm run dev -w @printdrop/web",
+    "build": "npm run build:shared && npm run build -w @printdrop/api && npm run build -w @printdrop/web",
+    "test": "npm run build:shared && npm test -w @printdrop/api"
+  }
+}

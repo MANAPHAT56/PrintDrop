@@ -1,0 +1,8 @@
+// ภาพตัวอย่างสินค้า (เนื้อหา ไม่ใช่สีของระบบ)
+{const eye=(x,y)=>`<circle cx="${x}" cy="${y}" r="6" fill="#161B22"/>`;
+const shapes={blank:`<circle cx="200" cy="105" r="48" fill="#596577"/><rect x="142" y="160" width="116" height="108" rx="44" fill="#596577"/>`,
+cat:`<circle cx="200" cy="130" r="82" fill="#fff"/><path d="M150 110l10-52 34 30zM250 110l-10-52-34 30z" fill="#2563EB"/><circle cx="200" cy="135" r="55" fill="#2563EB"/>${eye(180,130)}${eye(220,130)}<path d="M190 152q10 10 20 0" stroke="#161B22" stroke-width="4" fill="none"/><rect x="155" y="205" width="90" height="70" rx="28" fill="#fff"/>`,
+whale:`<path d="M80 170q20-90 130-75t90 60l45-35-8 60 20 35-55-15q-40 55-130 40t-92-70z" fill="#161B22"/><circle cx="135" cy="155" r="7" fill="#fff"/><path d="M95 195q70 35 150 10" stroke="#F7F8FA" stroke-width="7" fill="none"/><path d="M190 85q-25-40-45-25M190 85q15-45 42-28" stroke="#2563EB" stroke-width="8" fill="none"/>`,
+giant:`<rect x="135" y="80" width="130" height="150" rx="55" fill="#596577"/><path d="M170 80l12-35 14 35zM210 80l18-30 8 34z" fill="#161B22"/><circle cx="200" cy="135" r="24" fill="#fff"/>${eye(200,137)}<rect x="160" y="222" width="28" height="45" fill="#161B22"/><rect x="214" y="222" width="28" height="45" fill="#161B22"/><circle cx="290" cy="240" r="22" fill="#2563EB"/>`,
+sprout:`<rect x="150" y="145" width="100" height="120" rx="45" fill="#fff"/>${eye(182,190)}${eye(218,190)}<path d="M200 145V90" stroke="#161B22" stroke-width="8"/><path d="M200 100q-60 8-65-40 55-8 65 40zM200 105q55 0 68-48-60-5-68 48z" fill="#22A06B"/>`};
+App.ui.art=(key,label)=>`<svg viewBox="0 0 400 300" role="img" aria-label="${label}"><ellipse cx="200" cy="270" rx="110" ry="12" fill="#161B2222"/>${shapes[key]}</svg>`}

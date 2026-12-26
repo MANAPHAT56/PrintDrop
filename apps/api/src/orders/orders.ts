@@ -1,0 +1,62 @@
+import { Body, ConflictException, Controller, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { createOrderInput, type Me, orderAmount, type OrderView, refundRequestInput } from '@printdrop/shared';
+import type { z } from 'zod';
+import { Auth, User } from '../auth/auth.js';
+import { PrismaService } from '../common/prisma.service.js';
+import { ZodPipe } from '../common/zod.pipe.js';
+import { DesignsService } from '../designs/designs.service.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { lockCampaign, PaymentsService } from '../payments/payments.js';
+
+const include = { payment: true, review: { select: { id: true } }, campaign: { include: { design: true } } } satisfies Prisma.OrderInclude;
+
+@Injectable()
+export class OrdersService {
+  constructor(private readonly db: PrismaService, private readonly payments: PaymentsService, private readonly designs: DesignsService) {}
+
+  private async views(rows: Prisma.OrderGetPayload<{ include: typeof include }>[]): Promise<OrderView[]> {
+    const paid = await this.designs.paidUnits(rows.map((r) => r.campaignId));
+    return rows.map((o) => ({
+      id: o.id, number: o.number, status: o.status, quantity: o.quantity, payMode: o.payMode, amountSatang: o.amountSatang, refundReason: o.refundReason, reviewed: !!o.review, createdAt: o.createdAt.toISOString(),
+      design: { slug: o.campaign.design.slug, name: o.campaign.design.name, imageUrl: o.campaign.design.imageUrl, status: o.campaign.design.status },
+      campaign: { goal: o.campaign.goal, paid: paid.get(o.campaignId) ?? 0 },
+      payment: o.payment && { id: o.payment.id, status: o.payment.status, simulated: o.payment.provider === 'mock' },
+    }));
+  }
+  async list(user: Me) { return this.views(await this.db.order.findMany({ where: { buyerId: user.id }, include, orderBy: { createdAt: 'desc' }, take: 100 })); }
+  async get(id: string, user: Me) {
+    const o = await this.db.order.findFirst({ where: { id, buyerId: user.id }, include });
+    if (!o) throw new NotFoundException('ไม่พบคำสั่งซื้อนี้');
+    return (await this.views([o]))[0];
+  }
+
+  /** ราคาคำนวณจากฐานข้อมูล ไม่รับยอดจากหน้าเว็บ */
+  async create(input: z.infer<typeof createOrderInput>, user: Me) {
+    const order = await this.db.$transaction(async (tx) => {
+      await lockCampaign(tx, input.campaignId);
+      const c = await tx.campaign.findUnique({ where: { id: input.campaignId }, include: { design: true } });
+      if (!c) throw new NotFoundException('ไม่พบแคมเปญนี้');
+      if (c.closedAt || c.closesAt <= new Date() || c.design.status !== 'PREORDER') throw new ConflictException('แคมเปญนี้ปิดรับจองแล้ว');
+      return tx.order.create({ data: { campaignId: c.id, buyerId: user.id, quantity: input.quantity, payMode: input.payMode, address: input.address, amountSatang: orderAmount(c.priceSatang, input.quantity, input.payMode) } });
+    });
+    try { return { id: order.id, paymentId: (await this.payments.start({ orderId: order.id, amountSatang: order.amountSatang, method: input.method })).id }; }
+    catch (e) { await this.db.order.update({ where: { id: order.id }, data: { status: 'PAYMENT_FAILED' } }); throw e; }
+  }
+
+  async requestRefund(id: string, reason: string, user: Me) {
+    const { count } = await this.db.order.updateMany({ where: { id, buyerId: user.id, status: 'PAID' }, data: { status: 'REFUND_REQUESTED', refundReason: reason } });
+    if (!count) throw new ConflictException('คำสั่งซื้อนี้ขอคืนเงินไม่ได้');
+  }
+  refundRequests() { return this.db.order.findMany({ where: { status: 'REFUND_REQUESTED' }, select: { id: true, number: true, amountSatang: true, refundReason: true, buyer: { select: { name: true } } }, orderBy: { createdAt: 'asc' } }); }
+}
+
+@Controller('orders')
+export class OrdersController {
+  constructor(private readonly orders: OrdersService, private readonly payments: PaymentsService) {}
+  @Get() @Auth() list(@User() user: Me) { return this.orders.list(user); }
+  @Get('refund-requests') @Auth('ADMIN') refundRequests() { return this.orders.refundRequests(); }
+  @Get(':id') @Auth() get(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.orders.get(id, user); }
+  @Post() @Auth() create(@Body(new ZodPipe(createOrderInput)) b: z.infer<typeof createOrderInput>, @User() user: Me) { return this.orders.create(b, user); }
+  @Post(':id/refund-request') @HttpCode(204) @Auth() requestRefund(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(refundRequestInput)) b: z.infer<typeof refundRequestInput>, @User() user: Me) { return this.orders.requestRefund(id, b.reason, user); }
+  @Post(':id/refund') @HttpCode(204) @Auth('ADMIN') refund(@Param('id', ParseUUIDPipe) id: string) { return this.payments.refund(id); }
+}

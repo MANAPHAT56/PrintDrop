@@ -1,0 +1,10 @@
+.card{background:var(--white);border-radius:var(--r-l);padding:var(--s2);min-width:0}
+.panel{background:var(--white);border-radius:var(--r-l);padding:var(--s3);min-width:0}
+.art{aspect-ratio:1;background:var(--line);border-radius:12px;display:grid;place-items:end center;padding-bottom:12%;margin-bottom:var(--s2)}
+.art::before{content:"";width:42%;height:66%;border-radius:50% 50% 14% 14%;background:repeating-linear-gradient(var(--ink) 0 5px,var(--gray) 5px 7px)}
+.chip{display:inline-block;background:var(--line);border-radius:99px;padding:2px 12px;font-size:.85rem}
+.ava{width:42px;height:42px;flex:none;border-radius:50%;background:var(--ink);color:var(--white);display:grid;place-items:center;font-weight:700}
+.story{display:block;width:min(100%,300px);height:auto;margin:auto;border:2px solid var(--ink);border-radius:var(--r-l)}
+.thumb svg{display:block;width:100%;aspect-ratio:4/3;background:var(--line);border-radius:12px;margin-bottom:var(--s2)}
+.comment{display:flex;justify-content:space-between;align-items:start;gap:var(--s2);padding-block:var(--s2);border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.comment p{min-width:0}.comments{margin-bottom:var(--s3)}

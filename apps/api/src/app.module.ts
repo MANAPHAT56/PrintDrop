@@ -1,0 +1,44 @@
+import { type DynamicModule, Global, Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { AuthController, AuthGuard, AuthService } from './auth/auth.js';
+import { CampaignsController, CampaignsService } from './campaigns/campaigns.js';
+import { PrismaService } from './common/prisma.service.js';
+import { CONFIG, type Config } from './config.js';
+import { DesignsController } from './designs/designs.controller.js';
+import { DesignsService } from './designs/designs.service.js';
+import { FilesController, ImageStorage } from './files/files.js';
+import { OrdersController, OrdersService } from './orders/orders.js';
+import { PaymentsController, PaymentsService } from './payments/payments.js';
+import { DisabledPaymentProvider, MockPaymentProvider, PAYMENT_PROVIDER } from './payments/provider.js';
+import { ReviewsController, ReviewsService } from './reviews/reviews.js';
+import { ShopsController, ShopsService } from './shops/shops.js';
+
+@Global()
+@Module({})
+export class CoreModule {
+  static with(config: Config): DynamicModule { return { module: CoreModule, providers: [{ provide: CONFIG, useValue: config }, PrismaService], exports: [CONFIG, PrismaService] }; }
+}
+@Module({ controllers: [AuthController], providers: [AuthService, { provide: APP_GUARD, useClass: AuthGuard }] })
+export class AuthModule {}
+@Module({ controllers: [FilesController], providers: [ImageStorage], exports: [ImageStorage] })
+export class FilesModule {}
+@Module({ imports: [FilesModule], controllers: [DesignsController], providers: [DesignsService], exports: [DesignsService] })
+export class DesignsModule {}
+@Module({ controllers: [ShopsController], providers: [ShopsService] })
+export class ShopsModule {}
+@Module({
+  controllers: [PaymentsController], exports: [PaymentsService],
+  providers: [PaymentsService, { provide: PAYMENT_PROVIDER, inject: [CONFIG], useFactory: (c: Config) => (c.mockPayments ? new MockPaymentProvider() : new DisabledPaymentProvider()) }],
+})
+export class PaymentsModule {}
+@Module({ imports: [PaymentsModule], controllers: [CampaignsController], providers: [CampaignsService] })
+export class CampaignsModule {}
+@Module({ imports: [PaymentsModule, DesignsModule], controllers: [OrdersController], providers: [OrdersService] })
+export class OrdersModule {}
+@Module({ controllers: [ReviewsController], providers: [ReviewsService] })
+export class ReviewsModule {}
+
+@Module({})
+export class AppModule {
+  static with(config: Config): DynamicModule { return { module: AppModule, imports: [CoreModule.with(config), AuthModule, FilesModule, DesignsModule, ShopsModule, PaymentsModule, CampaignsModule, OrdersModule, ReviewsModule] }; }
+}

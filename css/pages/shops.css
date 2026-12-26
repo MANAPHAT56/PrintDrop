@@ -1,0 +1,2 @@
+.shops{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:var(--s3);margin:var(--s3) 0}
+.shop{display:grid;gap:var(--s1);align-content:start}.shop .row{align-items:center}

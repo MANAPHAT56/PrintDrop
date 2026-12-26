@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+.next/
+*.log
+.DS_Store
+*.zip
+.pgdata/
+apps/api/uploads/
+apps/api/src/generated/
+*.tsbuildinfo
+next-env.d.ts

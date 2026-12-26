@@ -1,0 +1,275 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role { 
+  BUYER
+  DESIGNER
+  SHOP
+  ADMIN
+}
+
+enum Moderation {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum DesignStatus {
+  CONCEPT
+  VALIDATION
+  PLANNING
+  PREORDER
+  PRODUCTION
+  SHIPPING
+  COMPLETED
+  REFUNDED
+  CANCELLED
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAYMENT_FAILED
+  PAID
+  REFUND_REQUESTED
+  REFUNDED
+}
+
+enum PayMode {
+  FULL
+  DEPOSIT
+}
+
+enum PayMethod {
+  PROMPTPAY
+  CARD
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum ReportReason {
+  SPAM
+  COPYRIGHT
+  IMPERSONATION
+}
+
+/// id ตรงกับ sub ใน JWT ของ Supabase Auth ส่วน role เชื่อจากตารางนี้เท่านั้น
+model User {
+  id        String     @id @db.Uuid
+  name      String
+  role      Role       @default(BUYER)
+  bio       String     @default("")
+  createdAt DateTime   @default(now())
+  shop      Shop?
+  designs   Design[]
+  likes     Like[]
+  interests Interest[]
+  followers Follow[]   @relation("designer")
+  following Follow[]   @relation("follower")
+  comments  Comment[]
+  reports   Report[]
+  orders    Order[]
+}
+
+model Shop {
+  id        String     @id @default(uuid()) @db.Uuid
+  ownerId   String     @unique @db.Uuid
+  owner     User       @relation(fields: [ownerId], references: [id])
+  name      String
+  type      String
+  material  String
+  leadDays  Int
+  verified  Boolean    @default(false)
+  quotes    Quote[]
+  campaigns Campaign[]
+}
+
+model Design {
+  id          String       @id @default(uuid()) @db.Uuid
+  slug        String       @unique
+  designerId  String       @db.Uuid
+  designer    User         @relation(fields: [designerId], references: [id])
+  name        String
+  description String
+  category    String
+  imageUrl    String
+  status      DesignStatus @default(CONCEPT)
+  moderation  Moderation   @default(PENDING)
+  createdAt   DateTime     @default(now())
+  likes       Like[]
+  interests   Interest[]
+  shares      Share[]
+  comments    Comment[]
+  reports     Report[]
+  quotes      Quote[]
+  campaign    Campaign?
+
+  @@index([moderation, status, createdAt])
+  @@index([designerId])
+}
+
+/// หนึ่งไลค์ต่อหนึ่งบัญชี
+model Like {
+  userId    String   @db.Uuid
+  designId  String   @db.Uuid
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+  design    Design   @relation(fields: [designId], references: [id])
+
+  @@id([userId, designId])
+  @@index([designId])
+}
+
+/// สนใจซื้อ ไม่ใช่คำสั่งซื้อ
+model Interest {
+  userId    String   @db.Uuid
+  designId  String   @db.Uuid
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+  design    Design   @relation(fields: [designId], references: [id])
+
+  @@id([userId, designId])
+  @@index([designId])
+}
+
+model Share {
+  id        String   @id @default(uuid()) @db.Uuid
+  designId  String   @db.Uuid
+  channel   String
+  createdAt DateTime @default(now())
+  design    Design   @relation(fields: [designId], references: [id])
+
+  @@index([designId])
+}
+
+model Follow {
+  followerId String @db.Uuid
+  designerId String @db.Uuid
+  follower   User   @relation("follower", fields: [followerId], references: [id])
+  designer   User   @relation("designer", fields: [designerId], references: [id])
+
+  @@id([followerId, designerId])
+  @@index([designerId])
+}
+
+model Comment {
+  id        String    @id @default(uuid()) @db.Uuid
+  designId  String    @db.Uuid
+  authorId  String    @db.Uuid
+  text      String
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  design    Design    @relation(fields: [designId], references: [id])
+  author    User      @relation(fields: [authorId], references: [id])
+  reports   Report[]
+
+  @@index([designId, createdAt])
+}
+
+model Report {
+  id         String       @id @default(uuid()) @db.Uuid
+  reporterId String       @db.Uuid
+  designId   String?      @db.Uuid
+  commentId  String?      @db.Uuid
+  reason     ReportReason
+  detail     String?
+  createdAt  DateTime     @default(now())
+  reporter   User         @relation(fields: [reporterId], references: [id])
+  design     Design?      @relation(fields: [designId], references: [id])
+  comment    Comment?     @relation(fields: [commentId], references: [id])
+
+  @@unique([reporterId, designId])
+  @@unique([reporterId, commentId])
+}
+
+model Quote {
+  id             String    @id @default(uuid()) @db.Uuid
+  designId       String    @db.Uuid
+  shopId         String    @db.Uuid
+  unitCostSatang Int
+  moq            Int
+  leadDays       Int
+  terms          String
+  createdAt      DateTime  @default(now())
+  design         Design    @relation(fields: [designId], references: [id])
+  shop           Shop      @relation(fields: [shopId], references: [id])
+  campaign       Campaign?
+
+  @@unique([designId, shopId])
+}
+
+/// สถานะของแคมเปญคือ Design.status
+model Campaign {
+  id          String    @id @default(uuid()) @db.Uuid
+  designId    String    @unique @db.Uuid
+  quoteId     String    @unique @db.Uuid
+  shopId      String    @db.Uuid
+  priceSatang Int
+  goal        Int
+  closesAt    DateTime
+  closedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  design      Design    @relation(fields: [designId], references: [id])
+  quote       Quote     @relation(fields: [quoteId], references: [id])
+  shop        Shop      @relation(fields: [shopId], references: [id])
+  orders      Order[]
+
+  @@index([shopId])
+}
+
+model Order {
+  id           String      @id @default(uuid()) @db.Uuid
+  number       Int         @unique @default(autoincrement())
+  campaignId   String      @db.Uuid
+  buyerId      String      @db.Uuid
+  quantity     Int
+  payMode      PayMode
+  amountSatang Int
+  address      String
+  status       OrderStatus @default(PENDING_PAYMENT)
+  refundReason String?
+  createdAt    DateTime    @default(now())
+  campaign     Campaign    @relation(fields: [campaignId], references: [id])
+  buyer        User        @relation(fields: [buyerId], references: [id])
+  payment      Payment?
+  review       Review?
+
+  @@index([campaignId, status])
+  @@index([buyerId, createdAt])
+}
+
+model Payment {
+  id           String        @id @default(uuid()) @db.Uuid
+  orderId      String        @unique @db.Uuid
+  provider     String
+  providerRef  String        @unique
+  method       PayMethod
+  amountSatang Int
+  status       PaymentStatus @default(PENDING)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  order        Order         @relation(fields: [orderId], references: [id])
+}
+
+/// หนึ่งรีวิวต่อหนึ่งคำสั่งซื้อที่ส่งมอบแล้ว
+model Review {
+  id          String   @id @default(uuid()) @db.Uuid
+  orderId     String   @unique @db.Uuid
+  designScore Int
+  shopScore   Int
+  text        String
+  createdAt   DateTime @default(now())
+  order       Order    @relation(fields: [orderId], references: [id])
+}
