@@ -75,7 +75,43 @@ export const mockPaymentInput = z.object({ outcome: z.enum(['SUCCEEDED', 'FAILED
 const score = z.number().int().min(1).max(5);
 export const reviewInput = z.object({ designScore: score, shopScore: score, text: text(300) });
 
+/** รับลิงก์หรือชื่อบัญชี แล้วคืนลิงก์ https ของเว็บนั้นเท่านั้น ค่าว่างคือไม่แสดง */
+function contactLink(value: string, hosts: string[], handle: RegExp, fromHandle: (name: string) => string): string | null {
+  if (!value) return '';
+  if (!hosts.includes(value.toLowerCase()) && handle.test(value)) return fromHandle(value);
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`), host = u.hostname.replace(/^(www|m|web)\./, '');
+    if (!/^https?:$/.test(u.protocol) || u.username || u.password || u.port || !hosts.includes(host) || u.pathname === '/') return null;
+    const profile = host === 'facebook.com' && u.pathname === '/profile.php' ? u.searchParams.get('id') : null;
+    return `https://${host}${u.pathname}${profile ? `?id=${encodeURIComponent(profile)}` : ''}`;
+  } catch { return null; }
+}
+function websiteLink(value: string): string | null {
+  if (!value) return '';
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`);
+    return /^https?:$/.test(u.protocol) && !u.username && !u.password && u.hostname.includes('.') ? u.href : null;
+  } catch { return null; }
+}
+const contact = (message: string, parse: (v: string) => string | null) => z.string().trim().max(200).transform((v, ctx) => {
+  const link = parse(v);
+  if (link === null) { ctx.addIssue({ code: 'custom', message }); return z.NEVER; }
+  return link;
+});
+/** ส่วนที่ร้านแก้เองได้ ชื่อ ประเภท สถานะยืนยัน และคะแนน ร้านแก้เองไม่ได้ */
+export const shopProfileInput = z.object({
+  description: z.string().trim().max(1000), material: text(100), leadDays: z.number().int().min(1).max(365),
+  facebook: contact('ลิงก์ Facebook ไม่ถูกต้อง', (v) => contactLink(v, ['facebook.com', 'fb.com'], /^@?[\w.]{3,50}$/, (n) => `https://facebook.com/${n.replace('@', '')}`)),
+  instagram: contact('ลิงก์ Instagram ไม่ถูกต้อง', (v) => contactLink(v, ['instagram.com'], /^@?[\w.]{1,30}$/, (n) => `https://instagram.com/${n.replace('@', '')}`)),
+  line: contact('LINE ไม่ถูกต้อง', (v) => contactLink(v, ['line.me', 'lin.ee'], /^@?[\w.-]{3,30}$/, (n) => `https://line.me/R/ti/p/${n.startsWith('@') ? n : `~${n}`}`)),
+  website: contact('ลิงก์เว็บไซต์ไม่ถูกต้อง', websiteLink),
+  phone: contact('เบอร์โทรไม่ถูกต้อง', (v) => (!v || (/^\+?[\d\s-]+$/.test(v) && /^\d{9,15}$/.test(v.replace(/\D/g, ''))) ? v : null)),
+});
+
 // รูปแบบข้อมูลที่ API ส่งให้หน้าเว็บ
+export interface ShopSummary { id: string; name: string; type: string; material: string; leadDays: number; average: number; reviews: number; jobs: number; rankScore: number }
+export type ShopProfile = z.output<typeof shopProfileInput>;
+export interface ShopDetail extends ShopSummary, Omit<ShopProfile, 'material' | 'leadDays'> { reviewList: { id: string; score: number; text: string; author: string; design: string }[] }
 export interface CampaignView { id: string; priceSatang: number; goal: number; paid: number; closesAt: string; open: boolean; shop: { id: string; name: string }; leadDays: number }
 export interface DesignCard {
   id: string; slug: string; name: string; description: string; category: string; imageUrl: string; status: DesignStatus;

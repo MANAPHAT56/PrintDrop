@@ -42,6 +42,11 @@ auth, designs, shops, campaigns, orders, payments, reviews, files
 - อันดับคะแนน = (เฉลี่ย × จำนวนรีวิว + 4.5 × 10) / (จำนวนรีวิว + 10)
 - ยอดนิยม = จำนวนงานสำเร็จ
 
+## หน้าร้านผลิต
+- `GET /shops/:id` เปิดเฉพาะร้านที่ยืนยันแล้ว และส่งข้อมูลเหมือนกันทุกบทบาท
+- ร้านแก้ผ่าน `PUT /shops/mine` ได้เฉพาะช่องใน `shopProfileInput`
+- ลิงก์ติดต่อรับเฉพาะโดเมนของแต่ละช่องทาง และเว็บไซต์รับเฉพาะ http/https
+
 ## โครงสร้างโค้ด
 - `apps/web` (Next.js): `app/` route, `features/<domain>/`, `components/ui/`, `styles/tokens.css`
 - `apps/api` (NestJS): หนึ่งโมดูลต่อหนึ่งโดเมน แยก controller กับ service ใช้ Prisma ตรงใน service และตรวจข้อมูลเข้าด้วย zod จาก `packages/shared`

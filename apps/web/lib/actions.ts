@@ -60,6 +60,7 @@ export async function createDesign(_: ActionState, d: FormData) {
 export async function advanceDesign(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/advance`, { method: 'POST' })); }
 export async function moderate(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/moderate`, { method: 'POST', body: { approve: d.get('approve') === '1' } })); }
 export async function quote(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/quotes`, { method: 'POST', body: { unitCostSatang: Math.round(Number(d.get('cost')) * 100), moq: Number(d.get('moq')), leadDays: Number(d.get('leadDays')), terms: str(d, 'terms') } }), 'ส่งใบเสนอราคาแล้ว'); }
+export async function updateShop(_: ActionState, d: FormData) { return run(() => api('/shops/mine', { method: 'PUT', body: { ...Object.fromEntries(['description', 'material', 'facebook', 'instagram', 'line', 'website', 'phone'].map((k) => [k, str(d, k)])), leadDays: Number(d.get('leadDays')) } }), 'บันทึกแล้ว'); }
 export async function openCampaign(_: ActionState, d: FormData): Promise<ActionState> {
   const closes = new Date(`${str(d, 'closes')}T23:59:59+07:00`);
   if (Number.isNaN(+closes)) return { error: 'เลือกวันปิดจอง' };

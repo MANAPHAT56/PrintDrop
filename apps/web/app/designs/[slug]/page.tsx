@@ -25,7 +25,7 @@ export default async function DesignPage({ params }: PageProps<'/designs/[slug]'
         <div className="grid gap-3"><h1>{d.name}</h1>
           <div className="flex flex-wrap items-center gap-3"><Link className="link" href={`/designers/${d.designer.id}`}>{d.designer.name}</Link><RankBadge rank={d.designer.rank} /><FollowButton id={d.designer.id} following={d.following} next={next} /></div>
           <p><DesignBadge status={d.status} /></p><p>{d.description}</p>
-          {c && <div><p className="font-display text-2xl font-bold">{baht(c.priceSatang)}</p><Meter paid={c.paid} goal={c.goal} /><p><b>ชำระแล้ว {c.paid} จาก {c.goal} ชิ้น</b> · ปิดจอง {thaiDate(c.closesAt)}</p><p className="text-sm text-gray">ผลิตโดย {c.shop.name} ใช้เวลาประมาณ {c.leadDays} วันหลังปิดจอง</p></div>}
+          {c && <div><p className="font-display text-2xl font-bold">{baht(c.priceSatang)}</p><Meter paid={c.paid} goal={c.goal} /><p><b>ชำระแล้ว {c.paid} จาก {c.goal} ชิ้น</b> · ปิดจอง {thaiDate(c.closesAt)}</p><p className="text-sm text-gray">ผลิตโดย <Link className="link" href={`/shops/${c.shop.id}`}>{c.shop.name}</Link> ใช้เวลาประมาณ {c.leadDays} วันหลังปิดจอง</p></div>}
           {c?.open ? <><Link className="btn justify-self-start" href={`/checkout/${d.slug}`}>พรีออเดอร์ {baht(c.priceSatang)}</Link><p className="text-sm text-gray">ยอดไม่ถึง {c.goal} ชิ้น ระบบคืนเงินที่จ่ายมาเต็มจำนวน</p></> : canShowInterest(d.status) && <><InterestButton d={d} next={next} /><p className="text-sm text-gray">สนใจซื้อไม่ใช่คำสั่งซื้อ</p></>}
           <LikeButton d={d} next={next} /></div>
       </section>

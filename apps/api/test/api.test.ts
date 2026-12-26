@@ -135,3 +135,31 @@ test('คะแนนร้านมาจากรีวิว และโป�
   const p = (await t.call(null, 'GET', `/designers/${DEMO.ton}`)).body;
   assert.equal(p.rank, 'Silver'); assert.equal(p.reviews.length, 3);
 });
+
+test('หน้าร้าน: ทุกบทบาทเห็นเหมือนกัน และไม่มีข้อมูลเจ้าของร้าน', async () => {
+  const { id } = (await t.call(null, 'GET', '/shops')).body.find((s: { name: string }) => s.name === 'PrintHouse');
+  const [guest, ...rest] = await Promise.all([null, DEMO.ploy, DEMO.mali, DEMO.layerlab].map((who) => t.call(who, 'GET', `/shops/${id}`)));
+  assert.equal(guest!.status, 200); assert.equal(guest!.body.reviewList.length, 3); assert.equal('ownerId' in guest!.body, false);
+  for (const r of rest) assert.deepEqual(r.body, guest!.body);
+  assert.equal((await t.call(null, 'GET', `/shops/${demoId(999)}`)).status, 404);
+  await t.db.shop.update({ where: { id }, data: { verified: false } });
+  assert.equal((await t.call(null, 'GET', `/shops/${id}`)).status, 404, 'ร้านที่ยังไม่ยืนยันต้องไม่แสดง');
+  await t.db.shop.update({ where: { id }, data: { verified: true } });
+});
+
+test('ร้านแก้ได้เฉพาะข้อมูลของตัวเอง และลิงก์ติดต่อต้องเป็นเว็บที่ถูกต้อง', async () => {
+  const base = { description: 'ร้านทดสอบ', material: 'เรซิน', leadDays: 20, facebook: '', instagram: '', line: '', website: '', phone: '' };
+  const save = (extra = {}, who = DEMO.layerlab) => t.call(who, 'PUT', '/shops/mine', { ...base, ...extra });
+  const before = (await t.call(DEMO.layerlab, 'GET', '/shops/mine')).body;
+  assert.equal((await save({}, DEMO.ploy)).status, 403);
+  assert.equal((await save({}, DEMO.mali)).status, 403);
+  assert.equal((await save({ facebook: 'https://www.facebook.com/profile.php?id=123&ref=x', instagram: '@lab.shop', line: '@lab', website: 'example.com', phone: '081-234-5678', name: 'ปลอม', verified: false })).status, 204);
+  const after = (await t.call(null, 'GET', `/shops/${before.id}`)).body;
+  assert.deepEqual([after.name, after.description, after.leadDays, after.facebook, after.instagram, after.line, after.website, after.phone],
+    [before.name, 'ร้านทดสอบ', 20, 'https://facebook.com/profile.php?id=123', 'https://instagram.com/lab.shop', 'https://line.me/R/ti/p/@lab', 'https://example.com/', '081-234-5678']);
+  for (const bad of [{ facebook: 'https://facebook.com.evil.com/x' }, { facebook: 'https://facebook.com@evil.com/x' }, { instagram: 'javascript:alert(1)' }, { line: 'https://evil.com/line.me' }, { website: 'javascript:alert(1)' }, { website: 'data:text/html,x' }, { phone: 'โทรมา' }, { leadDays: 0 }])
+    assert.equal((await save(bad)).status, 400, JSON.stringify(bad));
+  assert.match((await save({ instagram: 'https://evil.com/a' })).body.message, /Instagram/);
+  assert.equal((await t.call(null, 'GET', `/shops/${before.id}`)).body.instagram, 'https://instagram.com/lab.shop', 'ค่าที่ผิดต้องไม่ทับของเดิม');
+  assert.equal((await save()).status, 204, 'ลบช่องทางติดต่อได้');
+});

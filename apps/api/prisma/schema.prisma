@@ -9,7 +9,7 @@ datasource db {
   provider = "postgresql"
 }
 
-enum Role { 
+enum Role {
   BUYER
   DESIGNER
   SHOP
@@ -84,16 +84,22 @@ model User {
 }
 
 model Shop {
-  id        String     @id @default(uuid()) @db.Uuid
-  ownerId   String     @unique @db.Uuid
-  owner     User       @relation(fields: [ownerId], references: [id])
-  name      String
-  type      String
-  material  String
-  leadDays  Int
-  verified  Boolean    @default(false)
-  quotes    Quote[]
-  campaigns Campaign[]
+  id          String     @id @default(uuid()) @db.Uuid
+  ownerId     String     @unique @db.Uuid
+  owner       User       @relation(fields: [ownerId], references: [id])
+  name        String
+  type        String
+  material    String
+  leadDays    Int
+  verified    Boolean    @default(false)
+  description String     @default("")
+  facebook    String     @default("")
+  instagram   String     @default("")
+  line        String     @default("")
+  website     String     @default("")
+  phone       String     @default("")
+  quotes      Quote[]
+  campaigns   Campaign[]
 }
 
 model Design {

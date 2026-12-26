@@ -6,6 +6,8 @@ export class ZodPipe<T> implements PipeTransform<unknown, T> {
   transform(value: unknown): T {
     const r = this.schema.safeParse(value ?? {});
     if (r.success) return r.data;
-    throw new BadRequestException({ message: 'ข้อมูลไม่ถูกต้อง', issues: r.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })) });
+    // ข้อความของกฎที่เขียนเองบอกผู้ใช้ได้ว่าช่องไหนผิด
+    const custom = r.error.issues.find((i) => i.code === 'custom')?.message;
+    throw new BadRequestException({ message: custom ?? 'ข้อมูลไม่ถูกต้อง', issues: r.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })) });
   }
 }

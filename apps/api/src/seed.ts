@@ -18,8 +18,8 @@ export async function seed(databaseUrl: string) {
       user(DEMO.layerlab, 'LayerLab', 'SHOP'), user(DEMO.printhouse, 'PrintHouse', 'SHOP'), user(DEMO.admin, 'ทีมงาน PrintDrop', 'ADMIN'),
       ...Array.from({ length: 60 }, (_, i) => user(buyer(i), `ผู้ซื้อตัวอย่าง ${i + 1}`, 'BUYER')),
     ] });
-    const lab = await db.shop.create({ data: { ownerId: DEMO.layerlab, name: 'LayerLab', type: 'Resin', material: 'เรซิน', leadDays: 30, verified: true } });
-    const house = await db.shop.create({ data: { ownerId: DEMO.printhouse, name: 'PrintHouse', type: 'FDM', material: 'PLA / PETG', leadDays: 21, verified: true } });
+    const lab = await db.shop.create({ data: { ownerId: DEMO.layerlab, name: 'LayerLab', type: 'Resin', material: 'เรซิน', leadDays: 30, description: 'รับพิมพ์ฟิกเกอร์เรซินรายละเอียดสูง ขัดและลงสีรองพื้นให้ (ข้อมูลตัวอย่าง)', verified: true } });
+    const house = await db.shop.create({ data: { ownerId: DEMO.printhouse, name: 'PrintHouse', type: 'FDM', material: 'PLA / PETG', leadDays: 21, description: 'พิมพ์ FDM งานชิ้นใหญ่และของตั้งโต๊ะ (ข้อมูลตัวอย่าง)', verified: true } });
     type Item = [slug: string, art: string, name: string, designerId: string, category: string, status: DesignStatus, likes: number, interests: number, age: number, campaign?: [price: number, goal: number, paid: number, closesInDays: number, shop: typeof lab]];
     const items: Item[] = [
       ['cat-pilot', 'cat', 'นักบินแมวฟ้า', DEMO.mali, 'ฟิกเกอร์', 'PREORDER', 58, 30, 3, [890, 50, 41, 12, lab]],

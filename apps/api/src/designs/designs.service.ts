@@ -72,7 +72,7 @@ export class DesignsService {
     return { ...card, commentList: comments.map((c) => ({ id: c.id, text: c.text, author: c.author.name, mine: c.authorId === user?.id, createdAt: c.createdAt.toISOString() })) };
   }
 
-  mine(user: Me) { return this.db.design.findMany({ where: { designerId: user.id }, orderBy: { createdAt: 'desc' }, include: { quotes: { include: { shop: { select: { name: true } } } } } }); }
+  mine(user: Me) { return this.db.design.findMany({ where: { designerId: user.id }, orderBy: { createdAt: 'desc' }, include: { quotes: { include: { shop: { select: { id: true, name: true } } } } } }); }
   pending() { return this.db.design.findMany({ where: { moderation: 'PENDING' }, orderBy: { createdAt: 'asc' }, include: { designer: { select: { name: true } } } }); }
 
   async profile(id: string, user?: Me) {
