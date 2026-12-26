@@ -44,6 +44,12 @@ auth, designs, shops, campaigns, orders, payments, reviews, files
 - อันดับคะแนน = (เฉลี่ย × จำนวนรีวิว + 4.5 × 10) / (จำนวนรีวิว + 10)
 - ยอดนิยม = จำนวนงานสำเร็จ
 
+## แก้ไขและลบโพสต์
+- `PUT /designs/:id` และ `DELETE /designs/:id` เฉพาะเจ้าของ และเฉพาะสถานะใน `EDITABLE_STATUSES`
+- แก้แล้ว `moderation` กลับเป็น PENDING และ `revision` เพิ่ม ทีมงานต้องส่ง `revision` ที่เห็นตอนตรวจ
+- ลบคือเปลี่ยน `moderation` เป็น REMOVED ข้อมูลและไฟล์ภาพยังอยู่เป็นหลักฐาน
+- `GET /designs/mine?page=` หน้าละ 5 รายการ
+
 ## หน้าร้านผลิต
 - `GET /shops/:id` เปิดเฉพาะร้านที่ยืนยันแล้ว และส่งข้อมูลเหมือนกันทุกบทบาท
 - ร้านแก้ผ่าน `PUT /shops/mine` ได้เฉพาะช่องใน `shopProfileInput`

@@ -18,7 +18,7 @@ async function openCampaign(goal: number) {
   const { imageKey } = (await t.call(DEMO.mali, 'POST', '/files/images', form)).body;
   const d = (await t.call(DEMO.mali, 'POST', '/designs', { name: 'กบทดสอบ', description: 'PLA', category: 'ฟิกเกอร์', imageKey, ownsRights: true })).body;
   assert.equal((await t.call(null, 'GET', `/designs/${d.slug}`)).status, 404, 'ก่อนอนุมัติคนทั่วไปต้องไม่เห็น');
-  assert.equal((await t.call(DEMO.admin, 'POST', `/designs/${d.id}/moderate`, { approve: true })).status, 204);
+  assert.equal((await t.call(DEMO.admin, 'POST', `/designs/${d.id}/moderate`, { approve: true, revision: 0 })).status, 204);
   await t.call(DEMO.mali, 'POST', `/designs/${d.id}/advance`); await t.call(DEMO.mali, 'POST', `/designs/${d.id}/advance`);
   assert.equal((await t.call(DEMO.mali, 'POST', `/designs/${d.id}/advance`)).status, 409);
   const q = (await t.call(DEMO.layerlab, 'POST', `/designs/${d.id}/quotes`, { unitCostSatang: 42000, moq: 1, leadDays: 30, terms: 'x' })).body;
@@ -41,7 +41,7 @@ test('สิทธิ์: ต้อง login, token ปลอมใช้ไม�
   assert.equal((await t.call(null, 'PUT', `/designs/${id}/like`)).status, 401);
   assert.equal((await fetch(t.base + '/me', { headers: { authorization: 'Bearer a.b.c' } })).status, 401);
   assert.equal((await t.call(DEMO.ploy, 'GET', '/designs/pending')).status, 403);
-  assert.equal((await t.call(DEMO.ploy, 'POST', `/designs/${id}/moderate`, { approve: true })).status, 403);
+  assert.equal((await t.call(DEMO.ploy, 'POST', `/designs/${id}/moderate`, { approve: true, revision: 0 })).status, 403);
 });
 
 test('like กับสนใจซื้อแยกกัน และนับหนึ่งครั้งต่อบัญชี', async () => {
@@ -176,7 +176,7 @@ test('ผู้ซื้อเปิดเป็นดีไซเนอร์�
   assert.equal((await t.call(who, 'GET', '/me')).body.role, 'DESIGNER', 'เลือกบทบาทอื่นเองไม่ได้');
   assert.equal((await join(who, { bio: 'ทับ' })).status, 204);
   assert.equal((await t.call(null, 'GET', `/designers/${who}`)).body.bio, 'ปั้นของจิ๋ว');
-  assert.deepEqual((await t.call(who, 'GET', '/designs/mine')).body, []);
+  assert.deepEqual((await t.call(who, 'GET', '/designs/mine')).body, { items: [], page: 1, pages: 1, total: 0 });
   assert.equal((await t.call(who, 'GET', `/orders/${before.id}`)).status, 200, 'คำสั่งซื้อเดิมยังอยู่');
   assert.equal((await order(who, campaign.id)).status, 201);
 });
@@ -218,4 +218,46 @@ test('ร้านจองและรีวิวงานที่ตัว�
   const done = await detail('shelf-guard'), old = await t.db.order.create({ data: { campaignId: done.campaign.id, buyerId: DEMO.printhouse, quantity: 1, payMode: 'FULL', amountSatang: 100, address: 'x', status: 'PAID' } });
   assert.equal((await t.call(DEMO.printhouse, 'POST', `/orders/${old.id}/review`, { designScore: 5, shopScore: 5, text: 'ดีมาก' })).status, 403);
   assert.equal(await t.db.review.count({ where: { orderId: old.id } }), 0);
+});
+
+const newDesign = (designerId: string, n: number, extra = {}) => t.db.design.create({ data: { slug: `${designerId.slice(-3)}-${n}`, designerId, name: `งาน ${n}`, description: 'PLA', category: 'ของสะสม', imageUrl: '/art/cat.jpg', moderation: 'APPROVED', createdAt: new Date(Date.UTC(2026, 0, n)), ...extra } });
+const edited = { name: 'ชื่อใหม่', description: 'เรซิน', category: 'ฟิกเกอร์', ownsRights: true };
+
+test('แก้โพสต์: ต้องตรวจใหม่ ทีมงานอนุมัติฉบับเก่าไม่ได้ และแก้ของคนอื่นไม่ได้', async () => {
+  const d = await newDesign(DEMO.fah, 1), url = `/designs/${d.id}`, approve = (revision: number) => t.call(DEMO.admin, 'POST', `${url}/moderate`, { approve: true, revision });
+  await t.call(DEMO.ploy, 'PUT', `${url}/like`);
+  for (const [as, code] of [[null, 401], [DEMO.ploy, 403], [DEMO.mali, 404]] as const) { assert.equal((await t.call(as, 'PUT', url, edited)).status, code); assert.equal((await t.call(as, 'DELETE', url)).status, code); }
+  assert.equal((await t.call(DEMO.fah, 'PUT', url, { ...edited, name: ' ' })).status, 400);
+  assert.equal((await t.call(DEMO.fah, 'PUT', url, { ...edited, imageKey: `${demoId(1)}.png` })).status, 400, 'ภาพต้องมีอยู่จริง');
+  assert.equal((await t.call(DEMO.fah, 'PUT', url, edited)).status, 204);
+  assert.equal((await t.call(null, 'GET', `/designs/${d.slug}`)).status, 404, 'ระหว่างรอตรวจคนอื่นไม่เห็น');
+  assert.equal((await t.call(DEMO.fah, 'POST', `${url}/advance`)).status, 404);
+  assert.equal((await approve(0)).status, 409, 'อนุมัติฉบับก่อนแก้ไม่ได้');
+  assert.equal((await approve(1)).status, 204);
+  const v = await detail(d.slug);
+  assert.deepEqual([v.name, v.category, v.imageUrl, v.likes], ['ชื่อใหม่', 'ฟิกเกอร์', '/art/cat.jpg', 1]);
+});
+
+test('แก้ไม่ได้หลังมีใบเสนอราคา ลบได้จนกว่าจะเปิดจอง', async () => {
+  const d = await newDesign(DEMO.fah, 2, { status: 'PLANNING' }), url = `/designs/${d.id}`;
+  assert.equal((await t.call(DEMO.printhouse, 'POST', `${url}/quotes`, { unitCostSatang: 100, moq: 1, leadDays: 5, terms: 'x' })).status, 201);
+  assert.equal((await t.call(DEMO.fah, 'PUT', url, edited)).status, 409);
+  assert.equal((await t.call(DEMO.fah, 'DELETE', url)).status, 204);
+  for (const as of [null, DEMO.fah, DEMO.admin]) assert.equal((await t.call(as, 'GET', `/designs/${d.slug}`)).status, 404);
+  assert.equal((await t.call(DEMO.fah, 'DELETE', url)).status, 404);
+  assert.equal((await t.call(DEMO.admin, 'POST', `${url}/moderate`, { approve: true, revision: 0 })).status, 409, 'กู้โพสต์ที่ลบด้วยการอนุมัติไม่ได้');
+  const open = await detail('cat-pilot');
+  assert.equal((await t.call(DEMO.mali, 'PUT', `/designs/${open.id}`, edited)).status, 409);
+  assert.equal((await t.call(DEMO.mali, 'DELETE', `/designs/${open.id}`)).status, 409, 'เปิดจองแล้วลบไม่ได้');
+});
+
+test('ดีไซน์ของฉันแบ่งหน้า ไม่ซ้ำ ไม่ขาด และหน้าที่เกินได้หน้าสุดท้าย', async () => {
+  const who = demoId(130); await t.call(who, 'POST', '/me/designer', { bio: '' });
+  for (let n = 1; n <= 6; n++) await newDesign(who, n);
+  const page = async (n: number) => (await t.call(who, 'GET', `/designs/mine?page=${n}`)).body, [a, b] = [await page(1), await page(2)];
+  assert.deepEqual([a.items.length, b.items.length, a.pages, a.total], [5, 1, 2, 6]);
+  assert.deepEqual([...a.items, ...b.items].map((d: { name: string }) => d.name), [6, 5, 4, 3, 2, 1].map((n) => `งาน ${n}`));
+  await t.call(who, 'DELETE', `/designs/${b.items[0].id}`);
+  const last = await page(2); assert.deepEqual([last.page, last.pages, last.total], [1, 1, 5]);
+  assert.equal((await t.call(who, 'GET', '/designs/mine?page=0')).status, 400);
 });

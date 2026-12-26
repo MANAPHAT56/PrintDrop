@@ -12,6 +12,9 @@ export const DESIGN_STATUS_LABEL: Record<DesignStatus, string> = {
 };
 /** สนใจซื้อใช้ก่อนเปิดจองเท่านั้น */
 export const canShowInterest = (s: DesignStatus) => s === 'CONCEPT' || s === 'VALIDATION' || s === 'PLANNING';
+/** แก้ไขและลบโพสต์ได้ก่อนเปิดจองเท่านั้น หลังจากนั้นมีผู้ซื้อและร้านเกี่ยวข้องแล้ว */
+export const EDITABLE_STATUSES = ['CONCEPT', 'VALIDATION', 'PLANNING'] as const satisfies readonly DesignStatus[];
+export const isBeforePreorder = (s: DesignStatus) => (EDITABLE_STATUSES as readonly DesignStatus[]).includes(s);
 /** ขั้นที่ดีไซเนอร์เลื่อนเองได้ */
 export const DESIGNER_NEXT: Partial<Record<DesignStatus, DesignStatus>> = { CONCEPT: 'VALIDATION', VALIDATION: 'PLANNING' };
 /** ขั้นที่ร้านผลิตเลื่อนได้ */
@@ -59,7 +62,11 @@ export const createDesignInput = z.object({
   ownsRights: z.literal(true),
 });
 export const becomeDesignerInput = z.object({ bio: z.string().trim().max(300) });
-export const moderateInput = z.object({ approve: z.boolean() });
+/** ไม่ส่งภาพมา = ใช้ภาพเดิม */
+export const updateDesignInput = createDesignInput.partial({ imageKey: true });
+export const myDesignsQuery = z.object({ page: z.coerce.number().int().min(1).max(1000).default(1) });
+/** revision คือฉบับที่ทีมงานเห็นตอนตรวจ กันการอนุมัติฉบับที่ถูกแก้ระหว่างนั้น */
+export const moderateInput = z.object({ approve: z.boolean(), revision: z.number().int().min(0) });
 export const commentInput = z.object({ text: text(300) });
 export const shareInput = z.object({ channel: z.enum(SHARE_CHANNELS) });
 export const reportInput = z.object({ reason: z.enum(['SPAM', 'COPYRIGHT', 'IMPERSONATION']), detail: z.string().trim().max(300).optional(), designId: id.optional(), commentId: id.optional() })

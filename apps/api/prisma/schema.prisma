@@ -20,6 +20,8 @@ enum Moderation {
   PENDING
   APPROVED
   REJECTED
+  /// เจ้าของลบโพสต์ ข้อมูลยังเก็บไว้เป็นหลักฐาน
+  REMOVED
 }
 
 enum DesignStatus {
@@ -113,6 +115,8 @@ model Design {
   imageUrl    String
   status      DesignStatus @default(CONCEPT)
   moderation  Moderation   @default(PENDING)
+  /// เพิ่มทุกครั้งที่เจ้าของแก้โพสต์
+  revision    Int          @default(0)
   createdAt   DateTime     @default(now())
   likes       Like[]
   interests   Interest[]

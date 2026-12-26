@@ -1,12 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { canShowInterest, COUNTED_ORDER_STATUSES, DESIGNER_NEXT, type createDesignInput, type DesignCard, type DesignDetail, type listDesignsQuery, type Me, rankOf, type reportInput } from '@printdrop/shared';
+import { canShowInterest, COUNTED_ORDER_STATUSES, DESIGNER_NEXT, EDITABLE_STATUSES, isBeforePreorder, type createDesignInput, type DesignCard, type DesignDetail, type listDesignsQuery, type Me, type moderateInput, rankOf, type reportInput, type updateDesignInput } from '@printdrop/shared';
 import type { z } from 'zod';
 import { isUniqueViolation, PrismaService } from '../common/prisma.service.js';
 import { ImageStorage } from '../files/files.js';
 import { Prisma } from '../generated/prisma/client.js';
 
-const PAGE_SIZE = 24, counted = [...COUNTED_ORDER_STATUSES];
+const PAGE_SIZE = 24, MY_PAGE_SIZE = 5, counted = [...COUNTED_ORDER_STATUSES];
 const include = {
   designer: { select: { id: true, name: true } },
   campaign: { include: { shop: { select: { id: true, name: true, ownerId: true } }, quote: { select: { leadDays: true } } } },
@@ -70,12 +70,18 @@ export class DesignsService {
   async detail(slug: string, user?: Me): Promise<DesignDetail> {
     const row = await this.db.design.findUnique({ where: { slug }, include });
     // ผลงานที่ยังไม่อนุมัติเห็นเฉพาะเจ้าของและทีมงาน
-    if (!row || (row.moderation !== 'APPROVED' && row.designerId !== user?.id && user?.role !== 'ADMIN')) throw new NotFoundException('ไม่พบผลงานนี้');
+    if (!row || row.moderation === 'REMOVED' || (row.moderation !== 'APPROVED' && row.designerId !== user?.id && user?.role !== 'ADMIN')) throw new NotFoundException('ไม่พบผลงานนี้');
     const [[card], comments] = await Promise.all([this.cards([row], user), this.db.comment.findMany({ where: { designId: row.id, deletedAt: null }, include: { author: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 100 })]);
     return { ...card, commentList: comments.map((c) => ({ id: c.id, text: c.text, author: c.author.name, mine: c.authorId === user?.id, createdAt: c.createdAt.toISOString() })) };
   }
 
-  mine(user: Me) { return this.db.design.findMany({ where: { designerId: user.id }, orderBy: { createdAt: 'desc' }, include: { quotes: { include: { shop: { select: { id: true, name: true } } } } } }); }
+  /** หน้าที่เกินจำนวนจริงจะได้หน้าสุดท้าย เช่นหลังลบรายการสุดท้ายของหน้า */
+  async mine(requested: number, user: Me) {
+    const where: Prisma.DesignWhereInput = { designerId: user.id, moderation: { not: 'REMOVED' } }, total = await this.db.design.count({ where });
+    const pages = Math.max(1, Math.ceil(total / MY_PAGE_SIZE)), page = Math.min(requested, pages);
+    const rows = await this.db.design.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip: (page - 1) * MY_PAGE_SIZE, take: MY_PAGE_SIZE, include: { quotes: { include: { shop: { select: { id: true, name: true } } } } } });
+    return { items: rows.map((d) => ({ ...d, editable: isBeforePreorder(d.status) && !d.quotes.length, removable: isBeforePreorder(d.status) })), page, pages, total };
+  }
   pending() { return this.db.design.findMany({ where: { moderation: 'PENDING' }, orderBy: { createdAt: 'asc' }, include: { designer: { select: { name: true } } } }); }
 
   async profile(id: string, user?: Me) {
@@ -95,9 +101,29 @@ export class DesignsService {
     return this.db.design.create({ data: { slug: randomBytes(6).toString('hex'), designerId: user.id, name: input.name, description: input.description, category: input.category, imageUrl: `/files/images/${input.imageKey}` }, select: { id: true, slug: true } });
   }
 
-  async moderate(id: string, approve: boolean) {
-    const { count } = await this.db.design.updateMany({ where: { id, moderation: 'PENDING' }, data: { moderation: approve ? 'APPROVED' : 'REJECTED' } });
-    if (!count) throw new ConflictException('ผลงานนี้ตรวจไปแล้วหรือไม่มีอยู่');
+  /** แก้แล้วต้องตรวจใหม่ทุกครั้ง ไม่เช่นนั้นจะเปลี่ยนเนื้อหาหลังอนุมัติได้ */
+  async update(id: string, input: z.infer<typeof updateDesignInput>, user: Me) {
+    if (input.imageKey && !(await this.images.exists(input.imageKey))) throw new BadRequestException('ไม่พบภาพที่อัปโหลด');
+    await this.own(id, user);
+    const { count } = await this.db.design.updateMany({
+      where: { id, designerId: user.id, moderation: { not: 'REMOVED' }, status: { in: [...EDITABLE_STATUSES] }, quotes: { none: {} } },
+      data: { name: input.name, description: input.description, category: input.category, ...(input.imageKey ? { imageUrl: `/files/images/${input.imageKey}` } : {}), moderation: 'PENDING', revision: { increment: 1 } },
+    });
+    if (!count) throw new ConflictException('แก้ไขไม่ได้หลังมีร้านเสนอราคาหรือเปิดจองแล้ว');
+  }
+  /** ซ่อนจากทุกหน้า แต่เก็บข้อมูลไว้เผื่อมีรายงานหรือข้อพิพาท */
+  async remove(id: string, user: Me) {
+    await this.own(id, user);
+    const { count } = await this.db.design.updateMany({ where: { id, designerId: user.id, moderation: { not: 'REMOVED' }, status: { in: [...EDITABLE_STATUSES] } }, data: { moderation: 'REMOVED' } });
+    if (!count) throw new ConflictException('ลบไม่ได้หลังเปิดจองแล้ว');
+  }
+  private async own(id: string, user: Me) {
+    if (!(await this.db.design.count({ where: { id, designerId: user.id, moderation: { not: 'REMOVED' } } }))) throw new NotFoundException('ไม่พบผลงานของคุณ');
+  }
+
+  async moderate(id: string, { approve, revision }: z.infer<typeof moderateInput>) {
+    const { count } = await this.db.design.updateMany({ where: { id, moderation: 'PENDING', revision }, data: { moderation: approve ? 'APPROVED' : 'REJECTED' } });
+    if (!count) throw new ConflictException('ผลงานนี้ตรวจไปแล้วหรือเพิ่งถูกแก้ไข โหลดหน้าใหม่แล้วตรวจอีกครั้ง');
   }
 
   async advance(id: string, user: Me) {
@@ -105,7 +131,7 @@ export class DesignsService {
     if (d.designerId !== user.id) throw new ForbiddenException('แก้ได้เฉพาะผลงานของคุณ');
     const next = DESIGNER_NEXT[d.status];
     if (!next) throw new ConflictException('ผลงานอยู่ในขั้นที่เลื่อนเองไม่ได้');
-    const { count } = await this.db.design.updateMany({ where: { id, status: d.status }, data: { status: next } });
+    const { count } = await this.db.design.updateMany({ where: { id, status: d.status, moderation: 'APPROVED' }, data: { status: next } });
     if (!count) throw new ConflictException('สถานะเปลี่ยนไปแล้ว ลองใหม่');
     return { status: next };
   }

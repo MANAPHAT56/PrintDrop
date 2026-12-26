@@ -51,15 +51,22 @@ export async function requestRefund(_: ActionState, d: FormData) { return run(()
 export async function review(_: ActionState, d: FormData) { return run(() => api(`/orders/${seg(d, 'id')}/review`, { method: 'POST', body: { designScore: Number(d.get('designScore')), shopScore: Number(d.get('shopScore')), text: str(d, 'text') } })); }
 
 export async function becomeDesigner(_: ActionState, d: FormData) { return run(() => api('/me/designer', { method: 'POST', body: { bio: str(d, 'bio') } }), undefined, '/studio'); }
-export async function createDesign(_: ActionState, d: FormData) {
-  return run(async () => {
-    const image = new FormData(); image.set('image', d.get('image') as File);
-    const { imageKey } = await api<{ imageKey: string }>('/files/images', { method: 'POST', body: image });
-    await api('/designs', { method: 'POST', body: { name: str(d, 'name'), description: str(d, 'description'), category: str(d, 'category'), imageKey, ownsRights: d.get('ownsRights') === 'on' } });
-  }, 'ส่งให้ทีมงานตรวจแล้ว');
+/** อัปโหลดภาพถ้ามี แล้วคืนข้อมูลโพสต์สำหรับส่งต่อให้ API */
+async function designBody(d: FormData) {
+  const file = d.get('image'), body = { name: str(d, 'name'), description: str(d, 'description'), category: str(d, 'category'), ownsRights: d.get('ownsRights') === 'on' };
+  if (!(file instanceof File) || !file.size) return body;
+  const image = new FormData(); image.set('image', file);
+  return { ...body, imageKey: (await api<{ imageKey: string }>('/files/images', { method: 'POST', body: image })).imageKey };
 }
+export async function createDesign(_: ActionState, d: FormData) { return run(async () => api('/designs', { method: 'POST', body: await designBody(d) }), 'ส่งให้ทีมงานตรวจแล้ว'); }
+export async function updateDesign(_: ActionState, d: FormData): Promise<ActionState> {
+  const r = await run(async () => api(`/designs/${seg(d, 'id')}`, { method: 'PUT', body: await designBody(d) }));
+  if (r?.error) return r;
+  redirect('/studio');
+}
+export async function deleteDesign(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}`, { method: 'DELETE' })); }
 export async function advanceDesign(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/advance`, { method: 'POST' })); }
-export async function moderate(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/moderate`, { method: 'POST', body: { approve: d.get('approve') === '1' } })); }
+export async function moderate(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/moderate`, { method: 'POST', body: { approve: d.get('approve') === '1', revision: Number(d.get('revision')) } })); }
 export async function quote(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/quotes`, { method: 'POST', body: { unitCostSatang: Math.round(Number(d.get('cost')) * 100), moq: Number(d.get('moq')), leadDays: Number(d.get('leadDays')), terms: str(d, 'terms') } }), 'ส่งใบเสนอราคาแล้ว'); }
 export async function updateShop(_: ActionState, d: FormData) { return run(() => api('/shops/mine', { method: 'PUT', body: { ...Object.fromEntries(['description', 'material', 'facebook', 'instagram', 'line', 'website', 'phone'].map((k) => [k, str(d, k)])), leadDays: Number(d.get('leadDays')) } }), 'บันทึกแล้ว'); }
 export async function openCampaign(_: ActionState, d: FormData): Promise<ActionState> {
