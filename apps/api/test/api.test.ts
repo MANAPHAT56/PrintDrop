@@ -206,3 +206,16 @@ test('ฟีดเฉพาะที่ติดตาม: เห็นเฉพ
   await t.call(who, 'DELETE', `/designers/${DEMO.ton}/follow`);
   assert.deepEqual(await feed(), []);
 });
+
+test('ร้านจองและรีวิวงานที่ตัวเองผลิตไม่ได้ แต่ซื้องานที่ร้านอื่นผลิตได้', async () => {
+  const own = await detail('cat-pilot', DEMO.layerlab), other = await detail('old-guard', DEMO.layerlab);
+  assert.deepEqual([own.campaign.producing, other.campaign.producing, (await detail('cat-pilot')).campaign.producing], [true, false, false]);
+  assert.deepEqual(Object.keys(own.campaign.shop).sort(), ['id', 'name'], 'ต้องไม่เปิดเผยเจ้าของร้าน');
+  const r = await order(DEMO.layerlab, own.campaign.id);
+  assert.equal(r.status, 403); assert.match(r.body.message, /ร้านของตัวเอง/);
+  assert.equal(await t.db.order.count({ where: { buyerId: DEMO.layerlab, campaignId: own.campaign.id } }), 0);
+  assert.equal((await order(DEMO.layerlab, other.campaign.id)).status, 201);
+  const done = await detail('shelf-guard'), old = await t.db.order.create({ data: { campaignId: done.campaign.id, buyerId: DEMO.printhouse, quantity: 1, payMode: 'FULL', amountSatang: 100, address: 'x', status: 'PAID' } });
+  assert.equal((await t.call(DEMO.printhouse, 'POST', `/orders/${old.id}/review`, { designScore: 5, shopScore: 5, text: 'ดีมาก' })).status, 403);
+  assert.equal(await t.db.review.count({ where: { orderId: old.id } }), 0);
+});

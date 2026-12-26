@@ -19,7 +19,7 @@ export function DesignCard({ d, next }: { d: Design; next: string }) {
       <div className="flex flex-1 flex-col gap-2 p-4">
         <h3><Link href={href}>{d.name}</Link></h3><p className="text-sm text-gray"><DesignBadge status={d.status} /> {d.category}</p>
         <div className="mt-auto flex gap-5 py-1 text-sm font-semibold"><LikeButton d={d} next={next} /><Link href={`${href}#comments`}>ความคิดเห็น {d.comments}</Link><Link href={`${href}#share`}>แชร์</Link></div>
-        {d.campaign?.open && d.mine ? <Link className="btn-alt rounded-full" href={href}>ดูยอดจองของคุณ</Link> : d.campaign?.open ? <Link className="btn rounded-full" href={`/checkout/${d.slug}`}>จอง {baht(d.campaign.priceSatang)}</Link> : canShowInterest(d.status) ? <InterestButton d={d} next={next} tone="btn w-full rounded-full" /> : <Link className="btn-alt rounded-full" href={href}>ดูผลงาน</Link>}
+        {d.campaign?.open && d.mine ? <Link className="btn-alt rounded-full" href={href}>ดูยอดจองของคุณ</Link> : d.campaign?.open && d.campaign.producing ? <Link className="btn-alt rounded-full" href={href}>ดูงานที่ร้านคุณผลิต</Link> : d.campaign?.open ? <Link className="btn rounded-full" href={`/checkout/${d.slug}`}>จอง {baht(d.campaign.priceSatang)}</Link> : canShowInterest(d.status) ? <InterestButton d={d} next={next} tone="btn w-full rounded-full" /> : <Link className="btn-alt rounded-full" href={href}>ดูผลงาน</Link>}
       </div>
     </article>
   );

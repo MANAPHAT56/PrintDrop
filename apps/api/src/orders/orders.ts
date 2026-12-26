@@ -34,9 +34,10 @@ export class OrdersService {
   async create(input: z.infer<typeof createOrderInput>, user: Me) {
     const order = await this.db.$transaction(async (tx) => {
       await lockCampaign(tx, input.campaignId);
-      const c = await tx.campaign.findUnique({ where: { id: input.campaignId }, include: { design: true } });
+      const c = await tx.campaign.findUnique({ where: { id: input.campaignId }, include: { design: true, shop: { select: { ownerId: true } } } });
       if (!c) throw new NotFoundException('ไม่พบแคมเปญนี้');
       if (c.design.designerId === user.id) throw new ForbiddenException('จองผลงานของตัวเองไม่ได้');
+      if (c.shop.ownerId === user.id) throw new ForbiddenException('จองงานที่ร้านของตัวเองผลิตไม่ได้');
       if (c.closedAt || c.closesAt <= new Date() || c.design.status !== 'PREORDER') throw new ConflictException('แคมเปญนี้ปิดรับจองแล้ว');
       return tx.order.create({ data: { campaignId: c.id, buyerId: user.id, quantity: input.quantity, payMode: input.payMode, address: input.address, amountSatang: orderAmount(c.priceSatang, input.quantity, input.payMode) } });
     });

@@ -9,7 +9,7 @@ import { Prisma } from '../generated/prisma/client.js';
 const PAGE_SIZE = 24, counted = [...COUNTED_ORDER_STATUSES];
 const include = {
   designer: { select: { id: true, name: true } },
-  campaign: { include: { shop: { select: { id: true, name: true } }, quote: { select: { leadDays: true } } } },
+  campaign: { include: { shop: { select: { id: true, name: true, ownerId: true } }, quote: { select: { leadDays: true } } } },
   _count: { select: { likes: true, interests: true, shares: true, comments: { where: { deletedAt: null } } } },
 } satisfies Prisma.DesignInclude;
 type Row = Prisma.DesignGetPayload<{ include: typeof include }>;
@@ -47,7 +47,8 @@ export class DesignsService {
       liked: likedIds.has(r.id), interested: interestedIds.has(r.id), following: followingIds.has(r.designerId), mine: r.designerId === user?.id,
       campaign: r.campaign && {
         id: r.campaign.id, priceSatang: r.campaign.priceSatang, goal: r.campaign.goal, paid: paid.get(r.campaign.id) ?? 0, closesAt: r.campaign.closesAt.toISOString(),
-        open: r.status === 'PREORDER' && !r.campaign.closedAt && r.campaign.closesAt > new Date(), shop: r.campaign.shop, leadDays: r.campaign.quote.leadDays,
+        open: r.status === 'PREORDER' && !r.campaign.closedAt && r.campaign.closesAt > new Date(), shop: { id: r.campaign.shop.id, name: r.campaign.shop.name }, leadDays: r.campaign.quote.leadDays,
+        producing: r.campaign.shop.ownerId === user?.id,
       },
     }));
   }
