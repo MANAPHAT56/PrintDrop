@@ -50,6 +50,7 @@ export async function simulatePayment(_: ActionState, d: FormData) { return run(
 export async function requestRefund(_: ActionState, d: FormData) { return run(() => api(`/orders/${seg(d, 'id')}/refund-request`, { method: 'POST', body: { reason: str(d, 'reason') } })); }
 export async function review(_: ActionState, d: FormData) { return run(() => api(`/orders/${seg(d, 'id')}/review`, { method: 'POST', body: { designScore: Number(d.get('designScore')), shopScore: Number(d.get('shopScore')), text: str(d, 'text') } })); }
 
+export async function becomeDesigner(_: ActionState, d: FormData) { return run(() => api('/me/designer', { method: 'POST', body: { bio: str(d, 'bio') } }), undefined, '/studio'); }
 export async function createDesign(_: ActionState, d: FormData) {
   return run(async () => {
     const image = new FormData(); image.set('image', d.get('image') as File);

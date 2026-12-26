@@ -14,12 +14,12 @@ export function DesignCard({ d, next }: { d: Design; next: string }) {
   const href = `/designs/${d.slug}`;
   return (
     <article className="flex flex-col overflow-hidden rounded-l bg-white">
-      <header className="flex items-center gap-3 px-4 py-3"><div className="min-w-0 flex-1"><Link href={`/designers/${d.designer.id}`} className="block truncate font-semibold">{d.designer.name}</Link><RankBadge rank={d.designer.rank} /></div><FollowButton id={d.designer.id} following={d.following} next={next} /></header>
+      <header className="flex items-center gap-3 px-4 py-3"><div className="min-w-0 flex-1"><Link href={`/designers/${d.designer.id}`} className="block truncate font-semibold">{d.designer.name}</Link><RankBadge rank={d.designer.rank} /></div>{!d.mine && <FollowButton id={d.designer.id} following={d.following} next={next} />}</header>
       <Link href={href}><img src={d.imageUrl} alt={d.name} className="aspect-4/3 w-full bg-line object-cover" loading="lazy" /></Link>
       <div className="flex flex-1 flex-col gap-2 p-4">
         <h3><Link href={href}>{d.name}</Link></h3><p className="text-sm text-gray"><DesignBadge status={d.status} /> {d.category}</p>
         <div className="mt-auto flex gap-5 py-1 text-sm font-semibold"><LikeButton d={d} next={next} /><Link href={`${href}#comments`}>ความคิดเห็น {d.comments}</Link><Link href={`${href}#share`}>แชร์</Link></div>
-        {d.campaign?.open ? <Link className="btn rounded-full" href={`/checkout/${d.slug}`}>จอง {baht(d.campaign.priceSatang)}</Link> : canShowInterest(d.status) ? <InterestButton d={d} next={next} tone="btn w-full rounded-full" /> : <Link className="btn-alt rounded-full" href={href}>ดูผลงาน</Link>}
+        {d.campaign?.open && d.mine ? <Link className="btn-alt rounded-full" href={href}>ดูยอดจองของคุณ</Link> : d.campaign?.open ? <Link className="btn rounded-full" href={`/checkout/${d.slug}`}>จอง {baht(d.campaign.priceSatang)}</Link> : canShowInterest(d.status) ? <InterestButton d={d} next={next} tone="btn w-full rounded-full" /> : <Link className="btn-alt rounded-full" href={href}>ดูผลงาน</Link>}
       </div>
     </article>
   );

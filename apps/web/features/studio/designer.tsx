@@ -11,7 +11,7 @@ export async function DesignerStudio() {
   const mine = await api<Mine[]>('/designs/mine');
   return (
     <>
-      <Panel title="ผลงานของฉัน"><ul className="divide-y divide-line">{mine.map((d) => { const next = DESIGNER_NEXT[d.status]; return (
+      <Panel title="สถานะผลงาน"><ul className="divide-y divide-line">{mine.map((d) => { const next = DESIGNER_NEXT[d.status]; return (
         <li key={d.id} className="py-4"><div className="flex flex-wrap items-center gap-3"><Link className="link flex-1 font-semibold" href={`/designs/${d.slug}`}>{d.name}</Link>{d.moderation === 'APPROVED' ? <DesignBadge status={d.status} /> : <Badge tone={d.moderation === 'PENDING' ? 'warn' : 'bad'}>{d.moderation === 'PENDING' ? 'รอตรวจ' : 'ไม่ผ่านการตรวจ'}</Badge>}
           {d.moderation === 'APPROVED' && next && <ActionForm action={advanceDesign} className="" fields={{ id: d.id }} tone="btn-alt" submit={`ไปขั้น${DESIGN_STATUS_LABEL[next]}`} />}</div>
           {d.moderation === 'APPROVED' && d.status === 'PLANNING' && (d.quotes.length ? <div className="mt-4 rounded-s bg-bg p-4"><h3 className="mb-3">เลือกร้านและเปิดจอง</h3><ActionForm action={openCampaign} submit="เปิดพรีออเดอร์">

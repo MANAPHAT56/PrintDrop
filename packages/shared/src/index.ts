@@ -49,6 +49,8 @@ const id = z.uuid();
 export const listDesignsQuery = z.object({
   category: z.enum(CATEGORIES).optional(),
   status: z.enum(DESIGN_STATUSES).optional(),
+  /** เฉพาะดีไซเนอร์ที่ติดตาม ต้องเข้าสู่ระบบ */
+  following: z.literal('1').optional(),
   sort: z.enum(['trending', 'likes', 'interests', 'latest']).default('trending'),
   page: z.coerce.number().int().min(1).max(1000).default(1),
 });
@@ -56,6 +58,7 @@ export const createDesignInput = z.object({
   name: text(60), description: text(500), category: z.enum(CATEGORIES), imageKey: z.string().regex(/^[0-9a-f-]{36}\.(png|jpg|webp)$/),
   ownsRights: z.literal(true),
 });
+export const becomeDesignerInput = z.object({ bio: z.string().trim().max(300) });
 export const moderateInput = z.object({ approve: z.boolean() });
 export const commentInput = z.object({ text: text(300) });
 export const shareInput = z.object({ channel: z.enum(SHARE_CHANNELS) });
@@ -117,6 +120,8 @@ export interface DesignCard {
   id: string; slug: string; name: string; description: string; category: string; imageUrl: string; status: DesignStatus;
   designer: { id: string; name: string; rank: Rank };
   likes: number; interests: number; shares: number; comments: number; liked: boolean; interested: boolean; following: boolean;
+  /** ผู้ที่เปิดดูเป็นเจ้าของผลงาน จึงจองและรีวิวไม่ได้ */
+  mine: boolean;
   campaign: CampaignView | null;
 }
 export interface CommentView { id: string; text: string; author: string; mine: boolean; createdAt: string }

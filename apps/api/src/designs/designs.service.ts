@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { canShowInterest, COUNTED_ORDER_STATUSES, DESIGNER_NEXT, type createDesignInput, type DesignCard, type DesignDetail, type listDesignsQuery, type Me, rankOf, type reportInput } from '@printdrop/shared';
 import type { z } from 'zod';
 import { isUniqueViolation, PrismaService } from '../common/prisma.service.js';
@@ -44,7 +44,7 @@ export class DesignsService {
       id: r.id, slug: r.slug, name: r.name, description: r.description, category: r.category, imageUrl: r.imageUrl, status: r.status,
       designer: { ...r.designer, rank: ranks.get(r.designerId) ?? 'Bronze' },
       likes: r._count.likes, interests: r._count.interests, shares: r._count.shares, comments: r._count.comments,
-      liked: likedIds.has(r.id), interested: interestedIds.has(r.id), following: followingIds.has(r.designerId),
+      liked: likedIds.has(r.id), interested: interestedIds.has(r.id), following: followingIds.has(r.designerId), mine: r.designerId === user?.id,
       campaign: r.campaign && {
         id: r.campaign.id, priceSatang: r.campaign.priceSatang, goal: r.campaign.goal, paid: paid.get(r.campaign.id) ?? 0, closesAt: r.campaign.closesAt.toISOString(),
         open: r.status === 'PREORDER' && !r.campaign.closedAt && r.campaign.closesAt > new Date(), shop: r.campaign.shop, leadDays: r.campaign.quote.leadDays,
@@ -53,12 +53,14 @@ export class DesignsService {
   }
 
   async list(q: z.infer<typeof listDesignsQuery>, user?: Me) {
+    if (q.following && !user) throw new UnauthorizedException('กรุณาเข้าสู่ระบบ');
     const count = (table: 'Like' | 'Interest', extra = Prisma.empty) => Prisma.sql`(SELECT count(*) FROM ${Prisma.raw(`"${table}"`)} x WHERE x."designId" = d.id ${extra}) DESC,`;
     // กำลังมาแรง = ไลค์ใน 7 วันล่าสุด
     const order = { trending: count('Like', Prisma.sql`AND x."createdAt" > now() - interval '7 days'`), likes: count('Like'), interests: count('Interest'), latest: Prisma.empty }[q.sort];
     const ids = await this.db.$queryRaw<{ id: string }[]>`
       SELECT d.id FROM "Design" d WHERE d.moderation = 'APPROVED'
       ${q.category ? Prisma.sql`AND d.category = ${q.category}` : Prisma.empty} ${q.status ? Prisma.sql`AND d.status::text = ${q.status}` : Prisma.empty}
+      ${q.following && user ? Prisma.sql`AND EXISTS (SELECT 1 FROM "Follow" f WHERE f."designerId" = d."designerId" AND f."followerId" = ${user.id}::uuid)` : Prisma.empty}
       ORDER BY ${order} d."createdAt" DESC, d.id LIMIT ${PAGE_SIZE + 1} OFFSET ${(q.page - 1) * PAGE_SIZE}`;
     const pageIds = ids.slice(0, PAGE_SIZE).map((x) => x.id), rows = new Map((await this.db.design.findMany({ where: { id: { in: pageIds } }, include })).map((r) => [r.id, r]));
     return { items: await this.cards(pageIds.flatMap((id) => rows.get(id) ?? []), user), hasMore: ids.length > PAGE_SIZE };

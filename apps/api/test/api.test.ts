@@ -163,3 +163,46 @@ test('ร้านแก้ได้เฉพาะข้อมูลของ�
   assert.equal((await t.call(null, 'GET', `/shops/${before.id}`)).body.instagram, 'https://instagram.com/lab.shop', 'ค่าที่ผิดต้องไม่ทับของเดิม');
   assert.equal((await save()).status, 204, 'ลบช่องทางติดต่อได้');
 });
+
+test('ผู้ซื้อเปิดเป็นดีไซเนอร์ได้เอง และยังซื้อของได้', async () => {
+  const who = demoId(110), join = (as: string | null, body: unknown = { bio: 'ปั้นของจิ๋ว' }) => t.call(as, 'POST', '/me/designer', body);
+  const { campaign } = await detail('cat-pilot'), before = (await order(who, campaign.id)).body;
+  assert.equal((await t.call(who, 'GET', '/designs/mine')).status, 403);
+  assert.equal((await t.call(null, 'GET', `/designers/${who}`)).status, 404);
+  assert.equal((await join(null)).status, 401);
+  for (const as of [DEMO.layerlab, DEMO.admin]) assert.equal((await join(as)).status, 403, 'ร้านและทีมงานเปลี่ยนบทบาทไม่ได้');
+  assert.equal((await join(who, { bio: 'ก'.repeat(301) })).status, 400);
+  assert.equal((await join(who, { bio: 'ปั้นของจิ๋ว', role: 'ADMIN' })).status, 204);
+  assert.equal((await t.call(who, 'GET', '/me')).body.role, 'DESIGNER', 'เลือกบทบาทอื่นเองไม่ได้');
+  assert.equal((await join(who, { bio: 'ทับ' })).status, 204);
+  assert.equal((await t.call(null, 'GET', `/designers/${who}`)).body.bio, 'ปั้นของจิ๋ว');
+  assert.deepEqual((await t.call(who, 'GET', '/designs/mine')).body, []);
+  assert.equal((await t.call(who, 'GET', `/orders/${before.id}`)).status, 200, 'คำสั่งซื้อเดิมยังอยู่');
+  assert.equal((await order(who, campaign.id)).status, 201);
+});
+
+test('ดีไซเนอร์จองและรีวิวผลงานของตัวเองไม่ได้ แต่ซื้อของคนอื่นได้', async () => {
+  const own = await detail('cat-pilot', DEMO.mali), other = await detail('old-guard', DEMO.mali);
+  assert.deepEqual([own.mine, other.mine, (await detail('cat-pilot')).mine], [true, false, false]);
+  const r = await order(DEMO.mali, own.campaign.id);
+  assert.equal(r.status, 403); assert.match(r.body.message, /ตัวเอง/);
+  assert.equal(await t.db.order.count({ where: { buyerId: DEMO.mali, campaignId: own.campaign.id } }), 0);
+  assert.equal((await order(DEMO.mali, other.campaign.id)).status, 201);
+  // คำสั่งซื้อที่มีอยู่ก่อนเพิ่มกฎก็รีวิวไม่ได้
+  const done = await detail('shelf-guard'), old = await t.db.order.create({ data: { campaignId: done.campaign.id, buyerId: DEMO.ton, quantity: 1, payMode: 'FULL', amountSatang: 100, address: 'x', status: 'PAID' } });
+  assert.equal((await t.call(DEMO.ton, 'POST', `/orders/${old.id}/review`, { designScore: 5, shopScore: 5, text: 'ดีมาก' })).status, 403);
+  assert.equal(await t.db.review.count({ where: { orderId: old.id } }), 0);
+});
+
+test('ฟีดเฉพาะที่ติดตาม: เห็นเฉพาะดีไซเนอร์ที่ตัวเองติดตาม และใช้ร่วมกับตัวกรองอื่นได้', async () => {
+  const who = demoId(120), feed = async (q = '') => (await t.call(who, 'GET', `/designs?following=1${q}`)).body.items as { designer: { id: string }; status: string }[];
+  assert.equal((await t.call(null, 'GET', '/designs?following=1')).status, 401);
+  assert.equal((await t.call(who, 'GET', '/designs?following=x')).status, 400);
+  assert.deepEqual(await feed(), []);
+  await t.call(who, 'PUT', `/designers/${DEMO.ton}/follow`); await t.call(demoId(121), 'PUT', `/designers/${DEMO.nim}/follow`);
+  const all = await feed(), open = await feed('&status=PREORDER');
+  assert.equal(all.length, 3); assert.ok(all.every((d) => d.designer.id === DEMO.ton), 'ต้องไม่ปนกับที่คนอื่นติดตาม');
+  assert.equal(open.length, 1); assert.equal(open[0]!.status, 'PREORDER');
+  await t.call(who, 'DELETE', `/designers/${DEMO.ton}/follow`);
+  assert.deepEqual(await feed(), []);
+});

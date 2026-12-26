@@ -1,4 +1,4 @@
-import { Body, ConflictException, Controller, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { createOrderInput, type Me, orderAmount, type OrderView, refundRequestInput } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
@@ -36,6 +36,7 @@ export class OrdersService {
       await lockCampaign(tx, input.campaignId);
       const c = await tx.campaign.findUnique({ where: { id: input.campaignId }, include: { design: true } });
       if (!c) throw new NotFoundException('ไม่พบแคมเปญนี้');
+      if (c.design.designerId === user.id) throw new ForbiddenException('จองผลงานของตัวเองไม่ได้');
       if (c.closedAt || c.closesAt <= new Date() || c.design.status !== 'PREORDER') throw new ConflictException('แคมเปญนี้ปิดรับจองแล้ว');
       return tx.order.create({ data: { campaignId: c.id, buyerId: user.id, quantity: input.quantity, payMode: input.payMode, address: input.address, amountSatang: orderAmount(c.priceSatang, input.quantity, input.payMode) } });
     });

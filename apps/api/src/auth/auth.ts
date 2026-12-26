@@ -1,6 +1,6 @@
-import { Body, type CanActivate, Controller, createParamDecorator, type ExecutionContext, ForbiddenException, Get, Inject, Injectable, NotFoundException, Post, SetMetadata, UnauthorizedException } from '@nestjs/common';
+import { Body, type CanActivate, Controller, createParamDecorator, type ExecutionContext, ForbiddenException, Get, HttpCode, Inject, Injectable, NotFoundException, Post, SetMetadata, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { Me, Role } from '@printdrop/shared';
+import { becomeDesignerInput, type Me, type Role } from '@printdrop/shared';
 import { createRemoteJWKSet, decodeProtectedHeader, jwtVerify, type JWTPayload, SignJWT } from 'jose';
 import { z } from 'zod';
 import { CONFIG, type Config } from '../config.js';
@@ -43,6 +43,9 @@ export class AuthService {
     catch (e) { if (isUniqueViolation(e)) return this.db.user.findUniqueOrThrow({ where, select }); throw e; }
   }
 
+  /** ดีไซเนอร์ทำได้ทุกอย่างที่ผู้ซื้อทำได้ จึงเปลี่ยนบทบาทโดยไม่เสียสิทธิ์เดิม เรียกซ้ำไม่ทับข้อมูล */
+  async becomeDesigner(userId: string, bio: string) { await this.db.user.updateMany({ where: { id: userId, role: 'BUYER' }, data: { role: 'DESIGNER', bio } }); }
+
   devToken(userId: string) {
     if (!this.config.devAuth) throw new NotFoundException();
     return new SignJWT().setProtectedHeader({ alg: 'HS256' }).setSubject(userId).setIssuer(DEV_ISSUER).setAudience(AUDIENCE).setIssuedAt().setExpirationTime('8h').sign(this.secret);
@@ -73,6 +76,7 @@ export class AuthController {
   constructor(private readonly auth: AuthService) {}
   @Get('health') health() { return { ok: true }; }
   @Get('me') @Auth() me(@User() user: Me) { return user; }
+  @Post('me/designer') @HttpCode(204) @Auth('BUYER', 'DESIGNER') becomeDesigner(@Body(new ZodPipe(becomeDesignerInput)) b: z.infer<typeof becomeDesignerInput>, @User() user: Me) { return this.auth.becomeDesigner(user.id, b.bio); }
   @Get('auth/dev-users') devUsers() { return this.auth.devUsers(); }
   @Post('auth/dev-login') async devLogin(@Body(new ZodPipe(devLogin)) body: z.infer<typeof devLogin>) { return { token: await this.auth.devToken(body.userId) }; }
 }
