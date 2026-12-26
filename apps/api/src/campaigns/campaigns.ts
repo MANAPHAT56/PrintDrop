@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { COUNTED_ORDER_STATUSES, type Me, openCampaignInput, SHOP_NEXT } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
@@ -43,6 +43,12 @@ export class CampaignsService {
     return { status };
   }
 
+  /** งานของร้านพร้อมจำนวนที่ต้องผลิต */
+  async mine(user: Me) {
+    const rows = await this.db.campaign.findMany({ where: { shop: { ownerId: user.id } }, include: { design: { select: { slug: true, name: true, status: true } }, orders: { where: { status: { in: counted } }, select: { quantity: true } } }, orderBy: { createdAt: 'desc' } });
+    return rows.map((c) => ({ id: c.id, goal: c.goal, paid: c.orders.reduce((n, o) => n + o.quantity, 0), design: c.design }));
+  }
+
   async advance(id: string, user: Me) {
     const c = await this.db.campaign.findUnique({ where: { id }, include: { design: true, shop: true } });
     if (!c) throw new NotFoundException('ไม่พบแคมเปญนี้');
@@ -59,6 +65,7 @@ export class CampaignsService {
 export class CampaignsController {
   constructor(private readonly campaigns: CampaignsService) {}
   @Post() @Auth('DESIGNER') open(@Body(new ZodPipe(openCampaignInput)) b: z.infer<typeof openCampaignInput>, @User() user: Me) { return this.campaigns.open(b, user); }
+  @Get('mine') @Auth('SHOP') mine(@User() user: Me) { return this.campaigns.mine(user); }
   @Post(':id/close') @HttpCode(200) @Auth('ADMIN') close(@Param('id', ParseUUIDPipe) id: string) { return this.campaigns.close(id); }
   @Post(':id/advance') @HttpCode(200) @Auth('SHOP') advance(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.campaigns.advance(id, user); }
 }

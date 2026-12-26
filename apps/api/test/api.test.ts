@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { loadConfig } from '../src/config.js';
+import { DEMO, demoId } from '../src/seed.js';
+import { start } from './harness.js';
+
+let t: Awaited<ReturnType<typeof start>>;
+before(async () => { t = await start(5441); });
+after(() => t?.stop());
+const detail = async (slug: string, as: string | null = null) => (await t.call(as, 'GET', `/designs/${slug}`)).body;
+const order = async (as: string, campaignId: string, extra = {}) => (await t.call(as, 'POST', '/orders', { campaignId, quantity: 1, payMode: 'FULL', method: 'CARD', address: 'กรุงเทพ', ...extra }));
+const pay = (as: string, paymentId: string, outcome = 'SUCCEEDED') => t.call(as, 'POST', `/payments/${paymentId}/simulate`, { outcome });
+
+/** พาผลงานใหม่ของ Mali ไปถึงขั้นเปิดจอง */
+async function openCampaign(goal: number) {
+  const form = new FormData();
+  form.set('image', new Blob([Buffer.from('89504e470d0a1a0a00', 'hex')]), 'a.png');
+  const { imageKey } = (await t.call(DEMO.mali, 'POST', '/files/images', form)).body;
+  const d = (await t.call(DEMO.mali, 'POST', '/designs', { name: 'กบทดสอบ', description: 'PLA', category: 'ฟิกเกอร์', imageKey, ownsRights: true })).body;
+  assert.equal((await t.call(null, 'GET', `/designs/${d.slug}`)).status, 404, 'ก่อนอนุมัติคนทั่วไปต้องไม่เห็น');
+  assert.equal((await t.call(DEMO.admin, 'POST', `/designs/${d.id}/moderate`, { approve: true })).status, 204);
+  await t.call(DEMO.mali, 'POST', `/designs/${d.id}/advance`); await t.call(DEMO.mali, 'POST', `/designs/${d.id}/advance`);
+  assert.equal((await t.call(DEMO.mali, 'POST', `/designs/${d.id}/advance`)).status, 409);
+  const q = (await t.call(DEMO.layerlab, 'POST', `/designs/${d.id}/quotes`, { unitCostSatang: 42000, moq: 1, leadDays: 30, terms: 'x' })).body;
+  const input = { quoteId: q.id, priceSatang: 89001, goal, closesAt: new Date(Date.now() + 86400000).toISOString(), sampleConfirmed: true };
+  assert.equal((await t.call(DEMO.ton, 'POST', '/campaigns', input)).status, 404, 'ดีไซเนอร์คนอื่นเปิดจองแทนไม่ได้');
+  const c = await t.call(DEMO.mali, 'POST', '/campaigns', input);
+  assert.equal(c.status, 201);
+  return { ...d, campaignId: c.body.id as string };
+}
+
+test('production ไม่ยอมใช้ login หรือการจ่ายเงินจำลอง', () => {
+  const env = { DATABASE_URL: 'x', NODE_ENV: 'production', SUPABASE_URL: 'https://a.supabase.co' };
+  assert.throws(() => loadConfig({ ...env, ENABLE_MOCK_PAYMENTS: 'true' }));
+  assert.throws(() => loadConfig({ ...env, ENABLE_DEV_AUTH: 'true', DEV_JWT_SECRET: 'x'.repeat(32) }));
+  assert.equal(loadConfig(env).mockPayments, false);
+});
+
+test('สิทธิ์: ต้อง login, token ปลอมใช้ไม่ได้, บทบาทต้องตรง', async () => {
+  const { id } = await detail('sprout-bot');
+  assert.equal((await t.call(null, 'PUT', `/designs/${id}/like`)).status, 401);
+  assert.equal((await fetch(t.base + '/me', { headers: { authorization: 'Bearer a.b.c' } })).status, 401);
+  assert.equal((await t.call(DEMO.ploy, 'GET', '/designs/pending')).status, 403);
+  assert.equal((await t.call(DEMO.ploy, 'POST', `/designs/${id}/moderate`, { approve: true })).status, 403);
+});
+
+test('like กับสนใจซื้อแยกกัน และนับหนึ่งครั้งต่อบัญชี', async () => {
+  const d = await detail('sprout-bot');
+  for (let i = 0; i < 3; i++) assert.equal((await t.call(DEMO.ploy, 'PUT', `/designs/${d.id}/like`)).status, 204);
+  const a = await detail('sprout-bot', DEMO.ploy);
+  assert.deepEqual([a.likes, a.interests, a.liked, a.interested], [d.likes + 1, d.interests, true, false]);
+  await t.call(DEMO.ploy, 'PUT', `/designs/${d.id}/interest`);
+  assert.equal((await detail('sprout-bot')).interests, d.interests + 1);
+  assert.equal((await t.call(DEMO.ploy, 'PUT', `/designs/${(await detail('cat-pilot')).id}/interest`)).status, 409, 'เปิดจองแล้วใช้สนใจซื้อไม่ได้');
+});
+
+test('ฟีดกรองและเรียงได้ ค่าผิดถูกปฏิเสธ', async () => {
+  const likes = (await t.call(null, 'GET', '/designs?sort=likes')).body.items.map((d: { likes: number }) => d.likes);
+  assert.deepEqual(likes, [...likes].sort((a, b) => b - a));
+  const open = (await t.call(null, 'GET', '/designs?status=PREORDER')).body.items;
+  assert.ok(open.length && open.every((d: { status: string }) => d.status === 'PREORDER'));
+  assert.equal((await t.call(null, 'GET', "/designs?sort=x'--")).status, 400);
+});
+
+test('ความคิดเห็น: ลบได้เฉพาะของตัวเอง รายงานซ้ำไม่ได้', async () => {
+  const d = await detail('cat-pilot'), c = d.commentList[0];
+  assert.equal((await t.call(DEMO.ploy, 'DELETE', `/comments/${c.id}`)).status, 404);
+  assert.equal((await t.call(DEMO.ploy, 'POST', '/reports', { reason: 'SPAM', commentId: c.id })).status, 204);
+  assert.equal((await t.call(DEMO.ploy, 'POST', '/reports', { reason: 'SPAM', commentId: c.id })).status, 409);
+  assert.equal((await t.call(DEMO.ploy, 'POST', `/designs/${d.id}/comments`, { text: '   ' })).status, 400);
+});
+
+test('อัปโหลดรับเฉพาะภาพจริง และเปิดไฟล์นอกโฟลเดอร์ไม่ได้', async () => {
+  const form = new FormData(); form.set('image', new Blob(['<svg onload=alert(1)>'], { type: 'image/png' }), 'a.png');
+  assert.equal((await t.call(DEMO.mali, 'POST', '/files/images', form)).status, 400);
+  assert.equal((await t.call(null, 'GET', '/files/images/..%2f..%2fpackage.json')).status, 404);
+});
+
+test('จ่ายไม่สำเร็จไม่นับยอด จ่ายสำเร็จนับครั้งเดียวแม้ผลมาซ้ำ', async () => {
+  const d = await openCampaign(2), paid = async () => (await detail(d.slug)).campaign.paid;
+  const bad = (await order(DEMO.ploy, d.campaignId)).body;
+  assert.equal(await paid(), 0, 'รอชำระเงินยังไม่นับ');
+  await pay(DEMO.ploy, bad.paymentId, 'FAILED'); await pay(DEMO.ploy, bad.paymentId);
+  assert.equal(await paid(), 0, 'รายการที่ไม่สำเร็จแล้วเปลี่ยนกลับไม่ได้');
+  const good = (await order(DEMO.ploy, d.campaignId, { payMode: 'DEPOSIT', quantity: 2, amountSatang: 1 })).body;
+  assert.equal((await t.call(demoId(101), 'GET', `/orders/${good.id}`)).status, 404, 'คนอื่นดูคำสั่งซื้อไม่ได้');
+  assert.equal((await pay(demoId(101), good.paymentId)).status, 404);
+  await Promise.all([pay(DEMO.ploy, good.paymentId), pay(DEMO.ploy, good.paymentId)]);
+  assert.equal(await paid(), 2);
+  assert.equal((await t.call(DEMO.ploy, 'GET', `/orders/${good.id}`)).body.amountSatang, 89001, 'มัดจำ 50% คำนวณที่ API');
+  // ครบเป้า → ผลิต → ส่ง → รีวิวได้ครั้งเดียว
+  const review = { designScore: 5, shopScore: 4, text: 'ดี' };
+  assert.equal((await t.call(DEMO.ploy, 'POST', `/orders/${good.id}/review`, review)).status, 409, 'ยังไม่ส่งมอบรีวิวไม่ได้');
+  assert.deepEqual((await t.call(DEMO.admin, 'POST', `/campaigns/${d.campaignId}/close`)).body, { status: 'PRODUCTION' });
+  assert.equal((await t.call(DEMO.printhouse, 'POST', `/campaigns/${d.campaignId}/advance`)).status, 403);
+  await t.call(DEMO.layerlab, 'POST', `/campaigns/${d.campaignId}/advance`);
+  assert.equal((await t.call(DEMO.layerlab, 'POST', `/campaigns/${d.campaignId}/advance`)).body.status, 'COMPLETED');
+  assert.equal((await t.call(DEMO.ploy, 'POST', `/orders/${good.id}/review`, review)).status, 204);
+  assert.equal((await t.call(DEMO.ploy, 'POST', `/orders/${good.id}/review`, review)).status, 409);
+});
+
+test('ไม่ถึงเป้าคืนเงินทุกคน และเงินที่เข้าหลังปิดถูกคืนอัตโนมัติ', async () => {
+  const d = await openCampaign(5), a = (await order(DEMO.ploy, d.campaignId)).body, late = (await order(demoId(101), d.campaignId)).body;
+  await pay(DEMO.ploy, a.paymentId);
+  assert.deepEqual((await t.call(DEMO.admin, 'POST', `/campaigns/${d.campaignId}/close`)).body, { status: 'REFUNDED' });
+  await pay(demoId(101), late.paymentId);
+  for (const [who, o] of [[DEMO.ploy, a], [demoId(101), late]] as const) {
+    const v = (await t.call(who, 'GET', `/orders/${o.id}`)).body;
+    assert.deepEqual([v.status, v.payment.status], ['REFUNDED', 'REFUNDED']);
+  }
+  assert.equal((await order(DEMO.ploy, d.campaignId)).status, 409);
+  assert.equal((await t.call(DEMO.admin, 'POST', `/campaigns/${d.campaignId}/close`)).status, 200, 'เรียกซ้ำได้');
+});
+
+test('ปิดรับจองพร้อมกับจ่ายเงิน ผลต้องไม่ขัดกัน', async () => {
+  const d = await openCampaign(1), o = (await order(DEMO.ploy, d.campaignId)).body;
+  const [closed] = await Promise.all([t.call(DEMO.admin, 'POST', `/campaigns/${d.campaignId}/close`), pay(DEMO.ploy, o.paymentId)]);
+  assert.equal((await t.call(DEMO.ploy, 'GET', `/orders/${o.id}`)).body.status, closed.body.status === 'PRODUCTION' ? 'PAID' : 'REFUNDED');
+});
+
+test('ขอคืนเงิน: ทีมงานอนุมัติ แล้วยอดจองลดลง คืนซ้ำไม่ได้', async () => {
+  const d = await openCampaign(5), o = (await order(DEMO.ploy, d.campaignId)).body;
+  await pay(DEMO.ploy, o.paymentId);
+  assert.equal((await t.call(DEMO.ploy, 'POST', `/orders/${o.id}/refund-request`, { reason: 'เปลี่ยนใจ' })).status, 204);
+  assert.equal((await t.call(DEMO.ploy, 'POST', `/orders/${o.id}/refund`)).status, 403);
+  assert.equal((await t.call(DEMO.admin, 'POST', `/orders/${o.id}/refund`)).status, 204);
+  assert.equal((await t.call(DEMO.admin, 'POST', `/orders/${o.id}/refund`)).status, 409);
+  assert.equal((await detail(d.slug)).campaign.paid, 0);
+});
+
+test('คะแนนร้านมาจากรีวิว และโปรไฟล์ดีไซเนอร์เปิดได้', async () => {
+  const house = (await t.call(null, 'GET', '/shops')).body.find((s: { name: string }) => s.name === 'PrintHouse');
+  assert.equal(house.reviews, 3); assert.equal(house.jobs, 1);
+  assert.ok(Math.abs(house.rankScore - (14 + 45) / 13) < 1e-9);
+  const p = (await t.call(null, 'GET', `/designers/${DEMO.ton}`)).body;
+  assert.equal(p.rank, 'Silver'); assert.equal(p.reviews.length, 3);
+});
