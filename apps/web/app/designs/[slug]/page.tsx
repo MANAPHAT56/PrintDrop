@@ -7,6 +7,7 @@ import { DesignBadge, Meter, Panel, RankBadge, Stepper } from '@/components/ui';
 import { ActionForm } from '@/components/ui/action-form';
 import { FollowButton, InterestButton, LikeButton } from '@/features/designs/design-card';
 import { ShareBox } from '@/features/designs/share-box';
+import { QuoteForm, ShopAction } from '@/features/shops/shop-actions';
 import { addComment, deleteComment, report } from '@/lib/actions';
 import { api, orNull } from '@/lib/api';
 import { baht, thaiDate } from '@/lib/format';
@@ -17,7 +18,7 @@ const Reasons = () => <label>เหตุผล<select name="reason" required de
 
 export default async function DesignPage({ params }: PageProps<'/designs/[slug]'>) {
   const d = await load((await params).slug); if (!d) notFound();
-  const c = d.campaign, next = `/designs/${d.slug}`;
+  const c = d.campaign, shop = d.viewerShop, next = `/designs/${d.slug}`;
   return (
     <>
       <section className="grid items-center gap-8 py-6 md:grid-cols-2">
@@ -26,9 +27,10 @@ export default async function DesignPage({ params }: PageProps<'/designs/[slug]'
           <div className="flex flex-wrap items-center gap-3"><Link className="link" href={`/designers/${d.designer.id}`}>{d.designer.name}</Link><RankBadge rank={d.designer.rank} />{!d.mine && <FollowButton id={d.designer.id} following={d.following} next={next} />}</div>
           <p><DesignBadge status={d.status} /></p><p>{d.description}</p>
           {c && <div><p className="font-display text-2xl font-bold">{baht(c.priceSatang)}</p><Meter paid={c.paid} goal={c.goal} /><p><b>ชำระแล้ว {c.paid} จาก {c.goal} ชิ้น</b> · ปิดจอง {thaiDate(c.closesAt)}</p><p className="text-sm text-gray">ผลิตโดย <Link className="link" href={`/shops/${c.shop.id}`}>{c.shop.name}</Link> ใช้เวลาประมาณ {c.leadDays} วันหลังปิดจอง</p></div>}
-          {c?.open && d.mine ? <p className="text-sm text-gray">ผลงานของคุณกำลังเปิดจอง เจ้าของผลงานจองเองไม่ได้</p> : c?.open && c.producing ? <p className="text-sm text-gray">ร้านของคุณผลิตงานนี้ จึงจองเองไม่ได้</p> : c?.open ? <><Link className="btn justify-self-start" href={`/checkout/${d.slug}`}>พรีออเดอร์ {baht(c.priceSatang)}</Link><p className="text-sm text-gray">ยอดไม่ถึง {c.goal} ชิ้น ระบบคืนเงินที่จ่ายมาเต็มจำนวน</p></> : canShowInterest(d.status) && <><InterestButton d={d} next={next} /><p className="text-sm text-gray">สนใจซื้อไม่ใช่คำสั่งซื้อ</p></>}
+          {c?.open && d.mine ? <p className="text-sm text-gray">ผลงานของคุณกำลังเปิดจอง เจ้าของผลงานจองเองไม่ได้</p> : c?.open && c.producing ? <p className="text-sm text-gray">ร้านของคุณผลิตงานนี้ จึงจองเองไม่ได้</p> : c?.open ? <><Link className="btn justify-self-start" href={`/checkout/${d.slug}`}>พรีออเดอร์ {baht(c.priceSatang)}</Link><p className="text-sm text-gray">ยอดไม่ถึง {c.goal} ชิ้น ระบบคืนเงินที่จ่ายมาเต็มจำนวน</p></> : canShowInterest(d.status) && shop ? <div>{shop.verified ? <><ShopAction d={d} shop={shop} next={next} /><p className="mt-2 text-sm text-gray">{d.status !== 'PLANNING' ? 'ดีไซเนอร์จะเห็นชื่อร้านของคุณ เสนอราคาได้เมื่อผลงานถึงขั้นหาร้านผลิต' : shop.quoted ? 'รอดีไซเนอร์เลือกร้าน' : 'เสนอราคาได้จนกว่าดีไซเนอร์จะเปิดจอง'}</p></> : <p className="text-sm text-gray">ร้านของคุณต้องผ่านการยืนยันจากทีมงานก่อน จึงจะยื่นข้อเสนอผลิตได้</p>}</div> : canShowInterest(d.status) && <><InterestButton d={d} next={next} /><p className="text-sm text-gray">สนใจซื้อไม่ใช่คำสั่งซื้อ</p></>}
           <LikeButton d={d} next={next} /></div>
       </section>
+      {shop?.verified && !shop.quoted && d.status === 'PLANNING' && <div id="quote"><Panel title="เสนอราคาผลิต"><QuoteForm id={d.id} /></Panel></div>}
       <Panel title="ความสนใจและยอดจอง"><dl className="grid grid-cols-2 gap-4 md:grid-cols-4">{[['ถูกใจ', d.likes], ['สนใจซื้อ', d.interests], ['แชร์', d.shares], ['จองที่จ่ายเงินแล้ว', c?.paid ?? 0]].map(([k, v]) => <div key={k}><dt className="text-sm text-gray">{k}</dt><dd className="font-display text-2xl font-bold">{v}</dd></div>)}</dl><p className="mt-3 text-sm text-gray">แต่ละยอดนับแยกกัน การผลิตดูจากยอดจองที่จ่ายเงินแล้วเท่านั้น</p></Panel>
       {c && <Panel title="ติดตามแคมเปญ"><Stepper status={d.status} /></Panel>}
       <div id="share"><Panel title="แชร์"><ShareBox id={d.id} slug={d.slug} name={d.name} designer={d.designer.name} imageUrl={d.imageUrl} line={c?.open ? `${baht(c.priceSatang)} · จองแล้ว ${c.paid}/${c.goal}` : `สถานะ: ${DESIGN_STATUS_LABEL[d.status]}`} cta={c?.open ? 'เปิดจองแล้ววันนี้' : 'เข้าไปดูผลงานนี้'} /></Panel></div>

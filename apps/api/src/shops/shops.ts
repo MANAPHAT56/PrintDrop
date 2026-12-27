@@ -1,5 +1,5 @@
-import { Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
-import { type Me, quoteInput, type ShopDetail, type ShopProfile, shopProfileInput, type ShopSummary, weightedScore } from '@printdrop/shared';
+import { Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import { canShowProductionInterest, type Me, quoteInput, type ShopDetail, type ShopProfile, shopProfileInput, type ShopSummary, weightedScore } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
 import { isUniqueViolation, PrismaService } from '../common/prisma.service.js';
@@ -34,6 +34,16 @@ export class ShopsService {
   }
   async update(input: ShopProfile, user: Me) { if (!(await this.db.shop.updateMany({ where: { ownerId: user.id }, data: input })).count) throw new NotFoundException('บัญชีนี้ยังไม่มีร้าน'); }
   async verify(id: string) { if (!(await this.db.shop.updateMany({ where: { id }, data: { verified: true } })).count) throw new NotFoundException('ไม่พบร้านนี้'); }
+  /** ถอนได้เสมอ แต่กดสนใจได้เฉพาะก่อนถึงขั้นหาร้านผลิต */
+  async interest(designId: string, user: Me, on: boolean) {
+    const shop = await this.db.shop.findUnique({ where: { ownerId: user.id } });
+    if (!shop?.verified) throw new ForbiddenException('ร้านต้องผ่านการยืนยันก่อน');
+    if (!on) { await this.db.productionInterest.deleteMany({ where: { designId, shopId: shop.id } }); return; }
+    const d = await this.db.design.findFirst({ where: { id: designId, moderation: 'APPROVED' }, select: { status: true } });
+    if (!d) throw new NotFoundException('ไม่พบผลงานนี้');
+    if (!canShowProductionInterest(d.status)) throw new ConflictException(d.status === 'PLANNING' ? 'ผลงานนี้หาร้านผลิตแล้ว ให้ยื่นใบเสนอราคา' : 'ผลงานนี้เปิดจองหรือปิดไปแล้ว');
+    await this.db.productionInterest.createMany({ data: { designId, shopId: shop.id }, skipDuplicates: true });
+  }
   async quote(designId: string, input: z.infer<typeof quoteInput>, user: Me) {
     const shop = await this.db.shop.findUnique({ where: { ownerId: user.id } });
     if (!shop?.verified) throw new ForbiddenException('ร้านต้องผ่านการยืนยันก่อนเสนอราคา');
@@ -51,5 +61,7 @@ export class ShopsController {
   @Put('shops/mine') @HttpCode(204) @Auth('SHOP') update(@Body(new ZodPipe(shopProfileInput)) b: ShopProfile, @User() user: Me) { return this.shops.update(b, user); }
   @Get('shops/:id') detail(@Param('id', ParseUUIDPipe) id: string) { return this.shops.detail(id); }
   @Post('shops/:id/verify') @HttpCode(204) @Auth('ADMIN') verify(@Param('id', ParseUUIDPipe) id: string) { return this.shops.verify(id); }
+  @Put('designs/:id/production-interest') @HttpCode(204) @Auth('SHOP') want(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.shops.interest(id, user, true); }
+  @Delete('designs/:id/production-interest') @HttpCode(204) @Auth('SHOP') unwant(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.shops.interest(id, user, false); }
   @Post('designs/:id/quotes') @Auth('SHOP') quote(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(quoteInput)) b: z.infer<typeof quoteInput>, @User() user: Me) { return this.shops.quote(id, b, user); }
 }

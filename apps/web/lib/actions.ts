@@ -32,6 +32,7 @@ export async function logout() { (await cookies()).delete(SESSION); redirect('/'
 const toggle = (path: string) => async (_: ActionState, d: FormData) => run(() => api(path.replace(':id', seg(d, 'id')), { method: d.get('on') === '1' ? 'DELETE' : 'PUT' }), undefined, localPath(str(d, 'next')));
 export async function toggleLike(p: ActionState, d: FormData) { return toggle('/designs/:id/like')(p, d); }
 export async function toggleInterest(p: ActionState, d: FormData) { return toggle('/designs/:id/interest')(p, d); }
+export async function toggleProduction(p: ActionState, d: FormData) { return toggle('/designs/:id/production-interest')(p, d); }
 export async function toggleFollow(p: ActionState, d: FormData) { return toggle('/designers/:id/follow')(p, d); }
 export async function addComment(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/comments`, { method: 'POST', body: { text: str(d, 'text') } }), 'โพสต์แล้ว', localPath(str(d, 'next'))); }
 export async function deleteComment(_: ActionState, d: FormData) { return run(() => api(`/comments/${seg(d, 'id')}`, { method: 'DELETE' })); }
@@ -67,7 +68,7 @@ export async function updateDesign(_: ActionState, d: FormData): Promise<ActionS
 export async function deleteDesign(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}`, { method: 'DELETE' })); }
 export async function advanceDesign(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/advance`, { method: 'POST' })); }
 export async function moderate(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/moderate`, { method: 'POST', body: { approve: d.get('approve') === '1', revision: Number(d.get('revision')) } })); }
-export async function quote(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/quotes`, { method: 'POST', body: { unitCostSatang: Math.round(Number(d.get('cost')) * 100), moq: Number(d.get('moq')), leadDays: Number(d.get('leadDays')), terms: str(d, 'terms') } }), 'ส่งใบเสนอราคาแล้ว'); }
+export async function quote(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/quotes`, { method: 'POST', body: { unitCostSatang: Math.round(Number(d.get('cost')) * 100), moq: Number(d.get('moq')), leadDays: Number(d.get('leadDays')), terms: str(d, 'terms') } })); }
 export async function updateShop(_: ActionState, d: FormData) { return run(() => api('/shops/mine', { method: 'PUT', body: { ...Object.fromEntries(['description', 'material', 'facebook', 'instagram', 'line', 'website', 'phone'].map((k) => [k, str(d, k)])), leadDays: Number(d.get('leadDays')) } }), 'บันทึกแล้ว'); }
 export async function openCampaign(_: ActionState, d: FormData): Promise<ActionState> {
   const closes = new Date(`${str(d, 'closes')}T23:59:59+07:00`);

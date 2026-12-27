@@ -86,45 +86,47 @@ model User {
 }
 
 model Shop {
-  id          String     @id @default(uuid()) @db.Uuid
-  ownerId     String     @unique @db.Uuid
-  owner       User       @relation(fields: [ownerId], references: [id])
+  id          String               @id @default(uuid()) @db.Uuid
+  ownerId     String               @unique @db.Uuid
+  owner       User                 @relation(fields: [ownerId], references: [id])
   name        String
   type        String
   material    String
   leadDays    Int
-  verified    Boolean    @default(false)
-  description String     @default("")
-  facebook    String     @default("")
-  instagram   String     @default("")
-  line        String     @default("")
-  website     String     @default("")
-  phone       String     @default("")
+  verified    Boolean              @default(false)
+  description String               @default("")
+  facebook    String               @default("")
+  instagram   String               @default("")
+  line        String               @default("")
+  website     String               @default("")
+  phone       String               @default("")
   quotes      Quote[]
   campaigns   Campaign[]
+  interests   ProductionInterest[]
 }
 
 model Design {
-  id          String       @id @default(uuid()) @db.Uuid
-  slug        String       @unique
-  designerId  String       @db.Uuid
-  designer    User         @relation(fields: [designerId], references: [id])
-  name        String
-  description String
-  category    String
-  imageUrl    String
-  status      DesignStatus @default(CONCEPT)
-  moderation  Moderation   @default(PENDING)
+  id            String               @id @default(uuid()) @db.Uuid
+  slug          String               @unique
+  designerId    String               @db.Uuid
+  designer      User                 @relation(fields: [designerId], references: [id])
+  name          String
+  description   String
+  category      String
+  imageUrl      String
+  status        DesignStatus         @default(CONCEPT)
+  moderation    Moderation           @default(PENDING)
   /// เพิ่มทุกครั้งที่เจ้าของแก้โพสต์
-  revision    Int          @default(0)
-  createdAt   DateTime     @default(now())
-  likes       Like[]
-  interests   Interest[]
-  shares      Share[]
-  comments    Comment[]
-  reports     Report[]
-  quotes      Quote[]
-  campaign    Campaign?
+  revision      Int                  @default(0)
+  createdAt     DateTime             @default(now())
+  likes         Like[]
+  interests     Interest[]
+  shares        Share[]
+  comments      Comment[]
+  reports       Report[]
+  quotes        Quote[]
+  campaign      Campaign?
+  shopInterests ProductionInterest[]
 
   @@index([moderation, status, createdAt])
   @@index([designerId])
@@ -151,6 +153,18 @@ model Interest {
   design    Design   @relation(fields: [designId], references: [id])
 
   @@id([userId, designId])
+  @@index([designId])
+}
+
+/// ร้านสนใจรับผลิต แยกจากสนใจซื้อ และยังไม่ใช่ใบเสนอราคา
+model ProductionInterest {
+  shopId    String   @db.Uuid
+  designId  String   @db.Uuid
+  createdAt DateTime @default(now())
+  shop      Shop     @relation(fields: [shopId], references: [id])
+  design    Design   @relation(fields: [designId], references: [id])
+
+  @@id([shopId, designId])
   @@index([designId])
 }
 

@@ -34,10 +34,11 @@ export class DesignsService {
 
   private async cards(rows: Row[], user?: Me): Promise<DesignCard[]> {
     const ids = rows.map((r) => r.id), designers = [...new Set(rows.map((r) => r.designerId))], mine = { userId: user?.id, designId: { in: ids } };
-    const [paid, ranks, liked, interested, following] = await Promise.all([
+    const [paid, ranks, liked, interested, following, shop] = await Promise.all([
       this.paidUnits(rows.flatMap((r) => r.campaign?.id ?? [])), this.ranks(designers),
       user ? this.db.like.findMany({ where: mine }) : [], user ? this.db.interest.findMany({ where: mine }) : [],
       user ? this.db.follow.findMany({ where: { followerId: user.id, designerId: { in: designers } } }) : [],
+      user?.role === 'SHOP' ? this.db.shop.findUnique({ where: { ownerId: user.id }, select: { verified: true, interests: { where: { designId: { in: ids } }, select: { designId: true } }, quotes: { where: { designId: { in: ids } }, select: { designId: true } } } }) : null,
     ]);
     const likedIds = new Set(liked.map((x) => x.designId)), interestedIds = new Set(interested.map((x) => x.designId)), followingIds = new Set(following.map((x) => x.designerId));
     return rows.map((r) => ({
@@ -45,6 +46,7 @@ export class DesignsService {
       designer: { ...r.designer, rank: ranks.get(r.designerId) ?? 'Bronze' },
       likes: r._count.likes, interests: r._count.interests, shares: r._count.shares, comments: r._count.comments,
       liked: likedIds.has(r.id), interested: interestedIds.has(r.id), following: followingIds.has(r.designerId), mine: r.designerId === user?.id,
+      viewerShop: shop && { verified: shop.verified, interested: shop.interests.some((x) => x.designId === r.id), quoted: shop.quotes.some((x) => x.designId === r.id) },
       campaign: r.campaign && {
         id: r.campaign.id, priceSatang: r.campaign.priceSatang, goal: r.campaign.goal, paid: paid.get(r.campaign.id) ?? 0, closesAt: r.campaign.closesAt.toISOString(),
         open: r.status === 'PREORDER' && !r.campaign.closedAt && r.campaign.closesAt > new Date(), shop: { id: r.campaign.shop.id, name: r.campaign.shop.name }, leadDays: r.campaign.quote.leadDays,
@@ -79,8 +81,20 @@ export class DesignsService {
   async mine(requested: number, user: Me) {
     const where: Prisma.DesignWhereInput = { designerId: user.id, moderation: { not: 'REMOVED' } }, total = await this.db.design.count({ where });
     const pages = Math.max(1, Math.ceil(total / MY_PAGE_SIZE)), page = Math.min(requested, pages);
-    const rows = await this.db.design.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip: (page - 1) * MY_PAGE_SIZE, take: MY_PAGE_SIZE, include: { quotes: { include: { shop: { select: { id: true, name: true } } } } } });
-    return { items: rows.map((d) => ({ ...d, editable: isBeforePreorder(d.status) && !d.quotes.length, removable: isBeforePreorder(d.status) })), page, pages, total };
+    const rows = await this.db.design.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip: (page - 1) * MY_PAGE_SIZE, take: MY_PAGE_SIZE, include: {
+      quotes: { include: { shop: { select: { id: true, name: true } } } }, _count: { select: { interests: true } },
+      shopInterests: { orderBy: { createdAt: 'asc' }, select: { shop: { select: { id: true, name: true } } } },
+    } });
+    const scores = await this.shopScores(rows.flatMap((d) => d.shopInterests.map((x) => x.shop.id)));
+    return { items: rows.map(({ _count, shopInterests, ...d }) => ({ ...d, interests: _count.interests,
+      interestedShops: shopInterests.map(({ shop }) => ({ ...shop, average: 0, reviews: 0, ...scores.get(shop.id), quoted: d.quotes.some((q) => q.shopId === shop.id) })),
+      editable: isBeforePreorder(d.status) && !d.quotes.length, removable: isBeforePreorder(d.status) })), page, pages, total };
+  }
+  private async shopScores(shopIds: string[]) {
+    const rows = await this.db.$queryRaw<{ id: string; average: number; reviews: number }[]>`
+      SELECT c."shopId" AS id, avg(r."shopScore")::float8 AS average, count(*)::int AS reviews
+      FROM "Review" r JOIN "Order" o ON o.id = r."orderId" JOIN "Campaign" c ON c.id = o."campaignId" WHERE c."shopId" = ANY(${shopIds}::uuid[]) GROUP BY 1`;
+    return new Map(rows.map(({ id, ...score }) => [id, score]));
   }
   pending() { return this.db.design.findMany({ where: { moderation: 'PENDING' }, orderBy: { createdAt: 'asc' }, include: { designer: { select: { name: true } } } }); }
 
@@ -150,6 +164,8 @@ export class DesignsService {
   async interest(designId: string, user: Me, on: boolean) {
     const d = await this.visible(designId);
     if (!on) { await this.db.interest.deleteMany({ where: { designId, userId: user.id } }); return; }
+    // ยอดสนใจซื้อต้องมาจากผู้ซื้อ ร้านใช้สนใจผลิตแทน
+    if (user.role === 'SHOP') throw new ForbiddenException('บัญชีร้านใช้ปุ่มสนใจผลิตหรือเสนอราคา');
     if (!canShowInterest(d.status)) throw new ConflictException('ผลงานนี้เปิดจองหรือปิดไปแล้ว');
     await this.db.interest.createMany({ data: { designId, userId: user.id }, skipDuplicates: true });
   }

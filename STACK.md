@@ -44,6 +44,11 @@ auth, designs, shops, campaigns, orders, payments, reviews, files
 - อันดับคะแนน = (เฉลี่ย × จำนวนรีวิว + 4.5 × 10) / (จำนวนรีวิว + 10)
 - ยอดนิยม = จำนวนงานสำเร็จ
 
+## ร้านสนใจผลิต
+- เก็บใน `ProductionInterest` แยกจาก `Interest` และไม่ใช่ใบเสนอราคา บัญชีร้านกดสนใจซื้อไม่ได้
+- `PUT`/`DELETE /designs/:id/production-interest` เฉพาะร้านที่ยืนยันแล้ว กดได้ในขั้น CONCEPT และ VALIDATION ส่วน PLANNING ใช้ `POST /designs/:id/quotes`
+- รายชื่อร้านส่งใน `GET /designs/mine` เท่านั้น ข้อมูลสาธารณะมีแค่ `viewerShop` ซึ่งเป็นสถานะของร้านที่เปิดดูเอง
+
 ## แก้ไขและลบโพสต์
 - `PUT /designs/:id` และ `DELETE /designs/:id` เฉพาะเจ้าของ และเฉพาะสถานะใน `EDITABLE_STATUSES`
 - แก้แล้ว `moderation` กลับเป็น PENDING และ `revision` เพิ่ม ทีมงานต้องส่ง `revision` ที่เห็นตอนตรวจ

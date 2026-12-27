@@ -12,6 +12,8 @@ export const DESIGN_STATUS_LABEL: Record<DesignStatus, string> = {
 };
 /** สนใจซื้อใช้ก่อนเปิดจองเท่านั้น */
 export const canShowInterest = (s: DesignStatus) => s === 'CONCEPT' || s === 'VALIDATION' || s === 'PLANNING';
+/** ร้านกดสนใจผลิตได้ในสองขั้นนี้ ขั้นหาร้านผลิตให้ยื่นใบเสนอราคาแทน */
+export const canShowProductionInterest = (s: DesignStatus) => s === 'CONCEPT' || s === 'VALIDATION';
 /** แก้ไขและลบโพสต์ได้ก่อนเปิดจองเท่านั้น หลังจากนั้นมีผู้ซื้อและร้านเกี่ยวข้องแล้ว */
 export const EDITABLE_STATUSES = ['CONCEPT', 'VALIDATION', 'PLANNING'] as const satisfies readonly DesignStatus[];
 export const isBeforePreorder = (s: DesignStatus) => (EDITABLE_STATUSES as readonly DesignStatus[]).includes(s);
@@ -131,6 +133,8 @@ export interface DesignCard {
   likes: number; interests: number; shares: number; comments: number; liked: boolean; interested: boolean; following: boolean;
   /** ผู้ที่เปิดดูเป็นเจ้าของผลงาน จึงจองและรีวิวไม่ได้ */
   mine: boolean;
+  /** มีค่าเมื่อผู้ที่เปิดดูเป็นร้านผลิต และบอกเฉพาะข้อมูลของร้านนั้นเอง */
+  viewerShop: { verified: boolean; interested: boolean; quoted: boolean } | null;
   campaign: CampaignView | null;
 }
 export interface CommentView { id: string; text: string; author: string; mine: boolean; createdAt: string }
