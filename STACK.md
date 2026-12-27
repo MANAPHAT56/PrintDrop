@@ -57,6 +57,7 @@ auth, designs, shops, campaigns, orders, payments, reviews, files
 
 ## หน้าร้านผลิต
 - `GET /shops/:id` เปิดเฉพาะร้านที่ยืนยันแล้ว และส่งข้อมูลเหมือนกันทุกบทบาท
+- เมนูโปรไฟล์ของร้านใช้หน้าเว็บ `/shops/mine` ซึ่งพาไปหน้าร้านของตัวเอง
 - ร้านแก้ผ่าน `PUT /shops/mine` ได้เฉพาะช่องใน `shopProfileInput`
 - ลิงก์ติดต่อรับเฉพาะโดเมนของแต่ละช่องทาง และเว็บไซต์รับเฉพาะ http/https
 
