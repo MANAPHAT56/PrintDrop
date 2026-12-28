@@ -11,11 +11,14 @@ export class ApiError extends Error { constructor(readonly status: number, messa
 /** เรียก API จากฝั่ง server เท่านั้น token อยู่ใน cookie แบบ httpOnly ไม่ส่งถึง JavaScript ของเบราว์เซอร์ */
 export async function api<T = void>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const token = (await cookies()).get(SESSION)?.value, form = init.body instanceof FormData;
-  const r = await fetch(base + path, {
+  const send = (token?: string) => fetch(base + path, {
     method: init.method ?? 'GET', cache: 'no-store',
     headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(init.body && !form ? { 'content-type': 'application/json' } : {}) },
     body: form ? (init.body as FormData) : init.body ? JSON.stringify(init.body) : undefined,
   });
+  let r = await send(token);
+  // session ใช้ไม่ได้แล้ว: ให้ดูหน้าสาธารณะแบบผู้เยี่ยมชม ส่วนที่ต้องเข้าสู่ระบบยังได้ 401 เหมือนเดิม
+  if (r.status === 401 && token && !init.method) r = await send();
   const text = await r.text(), data = text ? JSON.parse(text) : undefined;
   if (!r.ok) throw new ApiError(r.status, r.status < 500 || r.status === 503 ? (data?.message ?? 'ทำรายการไม่สำเร็จ') : 'ระบบขัดข้อง ลองใหม่อีกครั้ง');
   return data as T;
