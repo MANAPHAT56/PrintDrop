@@ -5,7 +5,7 @@
 - mockup (`index.html`, `css/`, `js/`) เก็บไว้เป็นต้นแบบหน้าจอ
 
 ## รันระบบจริงในเครื่อง
-ต้องมี Node.js 22.19 ขึ้นไป ไม่ต้องใช้ Docker
+ต้องมี Node.js 22.19 ขึ้นไป หรือใช้ Docker ตามหัวข้อถัดไป
 
 1. `npm install`
 2. คัดลอก `apps/api/.env.example` เป็น `apps/api/.env`
@@ -21,6 +21,24 @@
 | `npm test` | test ของ API กับ PostgreSQL ชั่วคราว ไม่แตะข้อมูลที่ใช้พัฒนา |
 | `npm run build` | build shared, api และ web พร้อมตรวจ TypeScript |
 
+## รันด้วย Docker
+### development
+```
+docker compose -f docker-compose.dev.yml up --build --watch
+```
+- เว็บ http://localhost:3200 และ API http://localhost:4200 เปลี่ยน port ได้ด้วย `WEB_PORT` และ `API_PORT`
+- สร้างตารางและข้อมูลตัวอย่างให้เอง ฐานข้อมูลแยกจาก `npm run db`
+- `--watch` ส่งโค้ดที่แก้เข้า container ให้ทันที ส่วน schema, `packages/shared` และ package จะ build ใหม่
+- หยุดด้วย `docker compose -f docker-compose.dev.yml down` ข้อมูลยังอยู่ ถ้าเติม `-v` ข้อมูลจะถูกลบ
+
+### production
+1. คัดลอก `docker/.env.example` เป็น `docker/.env` แล้วใส่ค่าจริง
+2. `docker compose --env-file docker/.env -f docker-compose.prod.yml up -d --build`
+
+- ใช้ฐานข้อมูลใน `DATABASE_URL` ถ้าจะใช้ PostgreSQL ในชุดนี้ให้เติม `--profile local-db` ก่อน `up`
+- เปิดเว็บที่ `127.0.0.1:8080` ต้องมี reverse proxy ที่มี HTTPS อยู่ข้างหน้า ส่วน API ไม่เปิดออกนอก
+- ไม่มีข้อมูลตัวอย่าง login จำลอง และการจ่ายเงินจำลอง ตอนนี้จึงดูหน้าเว็บได้แต่ยังเข้าสู่ระบบไม่ได้ จนกว่าจะทำหน้า login ของ Supabase
+
 ## โครงสร้างระบบจริง
 ```
 packages/shared     กฎ ค่าคงที่ และรูปแบบข้อมูลที่ web กับ api ใช้ร่วมกัน
@@ -28,6 +46,7 @@ apps/api            NestJS หนึ่งโฟลเดอร์ต่อห�
   prisma/           schema และ migration
   src/seed.ts       ข้อมูลตัวอย่าง
   test/             test
+docker/             Dockerfile ของ dev และ prod กับตัวอย่าง .env
 apps/web            Next.js
   app/              route
   features/         ส่วนของแต่ละโดเมน

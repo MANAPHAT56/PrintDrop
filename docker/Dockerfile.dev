@@ -1,0 +1,16 @@
+# สำหรับพัฒนาเท่านั้น ใช้ผ่าน docker-compose.dev.yml ทั้ง api และ web
+FROM node:24-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+ENV NEXT_TELEMETRY_DISABLED=1 CHECKPOINT_DISABLE=1
+WORKDIR /app
+RUN chown node:node /app
+USER node
+
+COPY --chown=node:node package.json package-lock.json ./
+COPY --chown=node:node packages/shared/package.json packages/shared/
+COPY --chown=node:node apps/api/package.json apps/api/
+COPY --chown=node:node apps/web/package.json apps/web/
+RUN --mount=type=cache,target=/home/node/.npm,uid=1000,gid=1000 npm ci --no-audit --no-fund --prefer-offline --fetch-retries=6 --maxsockets=6
+
+COPY --chown=node:node . .
+RUN npm run build:shared && npm run build -w @printdrop/api && mkdir -p apps/api/uploads

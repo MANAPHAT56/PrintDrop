@@ -1,0 +1,57 @@
+# สำหรับ production มีสาม target: migrate, api, web
+FROM node:24-bookworm-slim AS base
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+ENV NEXT_TELEMETRY_DISABLED=1 CHECKPOINT_DISABLE=1
+WORKDIR /app
+
+FROM base AS manifests
+COPY package.json package-lock.json ./
+COPY packages/shared/package.json packages/shared/
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+
+FROM manifests AS deps
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --prefer-offline --fetch-retries=6 --maxsockets=6
+
+FROM manifests AS api-deps
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --no-audit --no-fund --prefer-offline --fetch-retries=6 --maxsockets=6 -w @printdrop/api -w @printdrop/shared
+
+FROM deps AS source
+COPY . .
+RUN npm run build:shared
+
+FROM source AS api-build
+RUN npm run build -w @printdrop/api
+
+FROM source AS web-build
+# Next.js บันทึกที่อยู่ API ของ /files ไว้ตั้งแต่ตอน build
+ARG API_URL=http://api:4000
+ENV API_URL=$API_URL NEXT_OUTPUT=standalone
+RUN npm run build -w @printdrop/web
+
+# รันครั้งเดียวก่อนเปิด api แล้วจบ
+FROM source AS migrate
+ENV NODE_ENV=production
+WORKDIR /app/apps/api
+USER node
+CMD ["npx", "--no-install", "prisma", "migrate", "deploy"]
+
+FROM base AS api
+ENV NODE_ENV=production PORT=4000 UPLOAD_DIR=/data/uploads
+COPY --from=api-deps /app ./
+COPY --from=source /app/packages/shared/dist packages/shared/dist
+COPY --from=api-build /app/apps/api/dist/src apps/api/dist/src
+RUN mkdir -p /data/uploads && chown node:node /data/uploads
+WORKDIR /app/apps/api
+USER node
+EXPOSE 4000
+CMD ["node", "dist/src/main.js"]
+
+FROM base AS web
+ENV NODE_ENV=production PORT=3100 HOSTNAME=0.0.0.0
+COPY --from=web-build --chown=node:node /app/apps/web/.next/standalone ./
+COPY --from=web-build --chown=node:node /app/apps/web/.next/static apps/web/.next/static
+COPY --from=web-build --chown=node:node /app/apps/web/public apps/web/public
+USER node
+EXPOSE 3100
+CMD ["node", "apps/web/server.js"]

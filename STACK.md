@@ -23,6 +23,12 @@
 - ผู้ใช้เปลี่ยนบทบาทเองได้ทางเดียวคือ ผู้ซื้อเป็นดีไซเนอร์ (`POST /me/designer`) ดีไซเนอร์มีสิทธิ์ของผู้ซื้อครบ
 - API ไม่ยอมเปิดเมื่อ `NODE_ENV=production` แล้วยังเปิด login หรือการจ่ายเงินจำลอง และเมื่อไม่เปิดการจ่ายเงินจำลองจะไม่รับจอง
 
+## Docker
+- `docker-compose.dev.yml` กับ `docker/Dockerfile.dev` ใช้พัฒนา มี login และการจ่ายเงินจำลอง เปิด port เฉพาะในเครื่อง
+- `docker-compose.prod.yml` กับ `docker/Dockerfile.prod` แยก image เป็น migrate, api และ web รันด้วยผู้ใช้ที่ไม่ใช่ root และไม่เปิดของจำลอง
+- ที่อยู่ API ของ `/files` ถูกฝังตอน build เว็บ (`API_URL` ใน `docker/Dockerfile.prod`)
+- ใช้ Docker ไม่ได้แปลว่าเปลี่ยนแผน deploy ด้านบน
+
 ## Cloudflare
 - DNS, CDN, SSL, WAF และ rate limiting หน้าเว็บกับ API
 - R2: NestJS ตรวจสิทธิ์และ NDA ก่อนออก signed URL อายุสั้น และบันทึก log

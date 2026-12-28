@@ -1,0 +1,66 @@
+# production: docker compose --env-file docker/.env -f docker-compose.prod.yml up -d --build
+# เพิ่ม --profile local-db ถ้าจะใช้ PostgreSQL ในชุดนี้แทน Supabase
+name: printdrop-prod
+
+services:
+  db:
+    profiles: [local-db]
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_DB: printdrop
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres -d printdrop -h 127.0.0.1]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    image: printdrop-migrate
+    build: { context: ., dockerfile: docker/Dockerfile.prod, target: migrate }
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?ตั้งค่า DATABASE_URL ใน docker/.env}
+    depends_on:
+      db: { condition: service_healthy, required: false }
+
+  # ไม่เปิด port ออกนอก เว็บเรียกผ่าน network ภายใน
+  api:
+    image: printdrop-api
+    build: { context: ., dockerfile: docker/Dockerfile.prod, target: api }
+    init: true
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?ตั้งค่า DATABASE_URL ใน docker/.env}
+      SUPABASE_URL: ${SUPABASE_URL:?ตั้งค่า SUPABASE_URL ใน docker/.env}
+    volumes: [uploads:/data/uploads]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    image: printdrop-web
+    build: { context: ., dockerfile: docker/Dockerfile.prod, target: web }
+    init: true
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      API_URL: http://api:4000
+    ports: ["${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:3100"]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3100/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  db:
+  uploads:
