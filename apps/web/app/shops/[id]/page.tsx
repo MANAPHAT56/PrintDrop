@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { Badge, Panel } from '@/components/ui';
+import { PartnerList } from '@/features/designs/partner-list';
 import { ShopScore } from '@/features/shops/shop-score';
 import { api, getMe, orNull } from '@/lib/api';
 
@@ -24,6 +25,7 @@ export default async function ShopPage({ params }: PageProps<'/shops/[id]'>) {
         <p className="mb-4 whitespace-pre-line wrap-anywhere">{s.description || 'ร้านยังไม่ได้เขียนรายละเอียด'}</p>
         <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">{[['ระบบพิมพ์', s.type], ['วัสดุ', s.material], ['ผลิตประมาณ', `${s.leadDays} วัน`], ['งานสำเร็จ', `${s.jobs} งาน`]].map(([k, v]) => <div key={k}><dt className="text-sm text-gray">{k}</dt><dd className="font-semibold wrap-anywhere">{v}</dd></div>)}</dl>
       </Panel>
+      {s.partners.length > 0 && <Panel title={`ดีไซเนอร์ที่ร่วมงาน (${s.partners.length})`}><PartnerList items={s.partners} href={(id) => `/designers/${id}/partners/${s.id}`} /></Panel>}
       <Panel title="ช่องทางติดต่อ">
         {links.length || s.phone ? <div className="flex flex-wrap gap-3">{links.map(([label, url]) => <a key={label} className="btn-alt" href={url} target="_blank" rel="noopener noreferrer nofollow ugc">{label}</a>)}{s.phone && <a className="btn-alt" href={`tel:${s.phone.replace(/[^\d+]/g, '')}`}>โทร {s.phone}</a>}</div> : <p className="text-gray">ร้านยังไม่ได้ใส่ช่องทางติดต่อ</p>}
         <p className="mt-4 text-sm text-gray">ใช้สอบถามข้อมูลเท่านั้น การจองและชำระเงินต้องทำใน PrintDrop รายการที่โอนตรงให้ร้านจะไม่อยู่ในระบบคืนเงิน</p>

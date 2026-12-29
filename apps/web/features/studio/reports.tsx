@@ -1,6 +1,7 @@
 import { canHide, DESIGN_STATUS_LABEL, REPORT_REASONS, type ReportedItem } from '@printdrop/shared';
 import Link from 'next/link';
 import { Panel } from '@/components/ui';
+import { Gallery } from '@/components/ui/gallery';
 import { ActionForm } from '@/components/ui/action-form';
 import { dismissReports, hideReported } from '@/lib/actions';
 import { thaiDate } from '@/lib/format';
@@ -12,7 +13,7 @@ function Report({ item }: { item: ReportedItem }) {
   return (
     <li className="grid gap-3 py-4 wrap-anywhere">
       {c ? <div><p>ความคิดเห็นของ <b>{c.author}</b> ใน {name}</p><blockquote className="mt-2 rounded-field bg-white p-3">{c.text}</blockquote></div>
-        : <div className="flex flex-wrap gap-4"><img src={d.imageUrl} alt={d.name} className="w-28 self-start rounded-field bg-line" /><p className="min-w-48 flex-1">{name} โดย {d.designer}<br /><small className="text-gray">{DESIGN_STATUS_LABEL[d.status]} · {d.description}</small></p></div>}
+        : <div className="flex flex-wrap gap-4"><div className="w-52"><Gallery images={d.images} name={d.name} className="aspect-square rounded-field" /></div><p className="min-w-48 flex-1">{name} โดย {d.designer}<br /><small className="text-gray">{DESIGN_STATUS_LABEL[d.status]} · {d.description}</small></p></div>}
       <ul className="grid gap-1 text-sm" aria-label={`รายงาน${title}`}>{item.reports.map((r) => <li key={r.id}><b className="text-bad">{REPORT_REASONS[r.reason]}</b> โดย {r.reporter} <span className="text-gray">{thaiDate(r.createdAt)}</span>{r.detail && <><br />{r.detail}</>}</li>)}</ul>
       {gone && <p className="text-sm text-gray">{c ? 'ความคิดเห็นนี้ถูกลบแล้ว' : d.moderation === 'PENDING' ? 'โพสต์นี้ถูกแก้ไขและรอตรวจอยู่ คนทั่วไปมองไม่เห็น' : 'โพสต์นี้ไม่แสดงต่อสาธารณะแล้ว'}</p>}
       {!c && !gone && !canHide(d.status) && <p className="text-sm text-gray">{d.status === 'PREORDER' ? 'ซ่อนไม่ได้ขณะเปิดจอง ต้องปิดรับจองก่อน ถ้ายอดถึงเป้างานจะเข้าสู่การผลิต' : 'ซ่อนไม่ได้จนกว่างานจะส่งมอบครบ เพราะมีผู้ซื้อที่จ่ายเงินแล้ว'}</p>}

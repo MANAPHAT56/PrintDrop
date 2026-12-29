@@ -5,6 +5,7 @@ import { Auth, User } from '../auth/auth.js';
 import { isUniqueViolation, PrismaService } from '../common/prisma.service.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { imagesOf } from '../files/files.js';
 
 const MAX_OPEN = 500, design = { include: { designer: { select: { name: true } } } } as const;
 type Target = { designId: string } | { commentId: string };
@@ -28,7 +29,7 @@ export class ReportsService {
       const d = r.design ?? r.comment?.design, id = r.designId ?? r.commentId;
       if (!d || !id) continue;
       const item: ReportedItem = items.get(id) ?? { id, latestAt: '', reports: [],
-        design: { slug: d.slug, name: d.name, status: d.status, moderation: d.moderation, imageUrl: d.imageUrl, description: d.description, revision: d.revision, designer: d.designer.name },
+        design: { slug: d.slug, name: d.name, status: d.status, moderation: d.moderation, images: imagesOf(d), description: d.description, revision: d.revision, designer: d.designer.name },
         comment: r.comment && { text: r.comment.text, author: r.comment.author.name, deleted: !!r.comment.deletedAt } };
       item.latestAt = r.createdAt.toISOString();
       item.reports.push({ id: r.id, reason: r.reason, detail: r.detail, reporter: r.reporter.name, createdAt: item.latestAt });

@@ -26,6 +26,7 @@ export class DesignsController {
   @Post('designs/:id/comments') @Auth() comment(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(commentInput)) b: z.infer<typeof commentInput>, @User() user: Me) { return this.designs.comment(id, b.text, user); }
   @Delete('comments/:id') @HttpCode(204) @Auth() deleteComment(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.designs.deleteComment(id, user); }
   @Get('designers/:id') profile(@Param('id', ParseUUIDPipe) id: string, @User() user?: Me) { return this.designs.profile(id, user); }
+  @Get('designers/:id/partners/:shopId') partnerWork(@Param('id', ParseUUIDPipe) id: string, @Param('shopId', ParseUUIDPipe) shopId: string, @User() user?: Me) { return this.designs.partnerWork(id, shopId, user); }
   @Put('designers/:id/trophies/:trophy/revocation') @HttpCode(204) @Auth('ADMIN') revoke(@Param('id', ParseUUIDPipe) id: string, @Param('trophy', new ZodPipe(trophyKey)) trophy: Trophy, @Body(new ZodPipe(revokeTrophyInput)) b: z.infer<typeof revokeTrophyInput>, @User() user: Me) { return this.designs.revokeTrophy(id, trophy, b.reason, user); }
   @Delete('designers/:id/trophies/:trophy/revocation') @HttpCode(204) @Auth('ADMIN') restore(@Param('id', ParseUUIDPipe) id: string, @Param('trophy', new ZodPipe(trophyKey)) trophy: Trophy) { return this.designs.restoreTrophy(id, trophy); }
   @Put('designers/:id/follow') @HttpCode(204) @Auth() follow(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.designs.follow(id, user, true); }

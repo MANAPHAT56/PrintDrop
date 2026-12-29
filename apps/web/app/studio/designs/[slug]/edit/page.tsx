@@ -16,7 +16,7 @@ export default async function EditDesign({ params }: PageProps<'/studio/designs/
     <>
       <p className="pt-4"><Link className="link" href="/studio">ดีไซน์ของฉัน</Link></p>
       <section className="panel mt-4"><h1 className="mb-2">แก้ไขผลงาน</h1><p className="mb-5 text-gray">บันทึกแล้วโพสต์จะหายจากฟีดชั่วคราวจนกว่าทีมงานตรวจใหม่ ยอดถูกใจ สนใจซื้อ และความคิดเห็นยังอยู่</p>
-        <div className="grid items-start gap-6 md:grid-cols-2"><ActionForm action={updateDesign} fields={{ id: d.id }} submit="บันทึกและส่งตรวจ"><DesignFields value={d} /></ActionForm><img src={d.imageUrl} alt={`ภาพปัจจุบันของ ${d.name}`} className="aspect-4/3 w-full rounded-field bg-line object-cover" /></div></section>
+        <ActionForm action={updateDesign} fields={{ id: d.id }} submit="บันทึกและส่งตรวจ"><DesignFields value={d} /></ActionForm></section>
     </>
   );
 }

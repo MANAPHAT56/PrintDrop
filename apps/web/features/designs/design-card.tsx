@@ -2,6 +2,7 @@ import { canShowInterest, type DesignCard as Design, type DesignStatus } from '@
 import Link from 'next/link';
 import { ActionForm } from '@/components/ui/action-form';
 import { DesignBadge, RankBadge } from '@/components/ui';
+import { Gallery } from '@/components/ui/gallery';
 import { ShopAction } from '@/features/shops/shop-actions';
 import { toggleFollow, toggleInterest, toggleLike } from '@/lib/actions';
 import { baht, thaiDate } from '@/lib/format';
@@ -19,7 +20,7 @@ export function DesignCard({ d, next }: { d: Design; next: string }) {
   const href = `/designs/${d.slug}`;
   return (
     <article className="flex flex-col gap-3">
-      <Link href={href} className="relative block"><img src={d.imageUrl} alt={d.name} className="aspect-square w-full rounded-card border border-line bg-line object-cover" loading="lazy" />{!NO_BADGE.includes(d.status) && <span className="absolute left-4 top-4"><DesignBadge status={d.status} /></span>}</Link>
+      <div className="relative"><Gallery images={d.images} name={d.name} href={href} />{!NO_BADGE.includes(d.status) && <span className="pointer-events-none absolute left-4 top-4"><DesignBadge status={d.status} /></span>}</div>
       <div className="flex flex-1 flex-col gap-2 px-1">
         <h3><Link href={href}>{d.name}</Link></h3>
         <div className="flex items-center gap-2 text-sm"><Link href={`/designers/${d.designer.id}`} className="truncate text-gray">{d.designer.name}</Link><RankBadge rank={d.designer.rank} /><div className="ml-auto shrink-0">{!d.mine && <FollowButton id={d.designer.id} following={d.following} next={next} />}</div></div>

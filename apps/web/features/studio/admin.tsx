@@ -1,6 +1,7 @@
 import type { AdminOrders, DesignCard, ReportedItem, ShopApplication } from '@printdrop/shared';
 import Link from 'next/link';
 import { Meter, Panel } from '@/components/ui';
+import { Gallery } from '@/components/ui/gallery';
 import { ActionForm } from '@/components/ui/action-form';
 import { OrderRows } from '@/features/studio/order-rows';
 import { Reports } from '@/features/studio/reports';
@@ -8,7 +9,7 @@ import { approveRefund, closeCampaign, moderate, moderateShop, rejectRefund } fr
 import { api } from '@/lib/api';
 import { baht, thaiDate } from '@/lib/format';
 
-interface Pending { id: string; revision: number; slug: string; name: string; description: string; imageUrl: string; designer: { name: string } }
+interface Pending { id: string; revision: number; slug: string; name: string; description: string; imageUrl: string; moreImages: string[]; designer: { name: string } }
 interface Refund { id: string; number: number; amountSatang: number; refundReason: string | null; buyer: { name: string } }
 type Applicant = ShopApplication & { owner: { name: string } };
 const links = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['line', 'LINE'], ['website', 'เว็บไซต์']] as const;
@@ -17,7 +18,7 @@ export async function AdminStudio() {
   return (
     <>
       <Link className="btn-alt mt-4" href="/studio/orders">คำสั่งซื้อทั้งหมด ({orders.total})</Link>
-      <Panel title={`ผลงานรอตรวจ (${pending.length})`}>{pending.map((d) => <div key={d.id} className="flex flex-wrap items-center gap-4 border-b border-line py-3"><img src={d.imageUrl} alt={d.name} className="w-28 rounded-field bg-line" /><p className="min-w-48 flex-1 wrap-anywhere"><b>{d.name}</b> โดย {d.designer.name}<br /><small className="text-gray">{d.description}</small></p><ActionForm action={moderate} className="" fields={{ id: d.id, revision: String(d.revision), approve: '1' }} submit="อนุมัติขึ้นฟีด" /><ActionForm action={moderate} className="" fields={{ id: d.id, revision: String(d.revision), approve: '0' }} tone="btn-bad" submit="ไม่อนุมัติ" /></div>)}{!pending.length && <p className="text-gray">ไม่มีผลงานรอตรวจ</p>}</Panel>
+      <Panel title={`ผลงานรอตรวจ (${pending.length})`}>{pending.map((d) => <div key={d.id} className="flex flex-wrap items-center gap-4 border-b border-line py-3"><div className="w-52"><Gallery images={[d.imageUrl, ...d.moreImages]} name={d.name} className="aspect-square rounded-field" /></div><p className="min-w-48 flex-1 wrap-anywhere"><b>{d.name}</b> โดย {d.designer.name}<br /><small className="text-gray">{d.description}</small></p><ActionForm action={moderate} className="" fields={{ id: d.id, revision: String(d.revision), approve: '1' }} submit="อนุมัติขึ้นฟีด" /><ActionForm action={moderate} className="" fields={{ id: d.id, revision: String(d.revision), approve: '0' }} tone="btn-bad" submit="ไม่อนุมัติ" /></div>)}{!pending.length && <p className="text-gray">ไม่มีผลงานรอตรวจ</p>}</Panel>
       <Reports items={reports} />
       <Panel title={`ร้านรอตรวจ (${shops.length})`}>{shops.map((s) => <div key={s.id} className="grid gap-3 border-b border-line py-4 wrap-anywhere">
         <div><p><b>{s.name}</b> โดย {s.owner.name} <span className="text-sm text-gray">ส่งเมื่อ {thaiDate(s.submittedAt)}</span></p><p className="text-sm text-gray">{s.type} · {s.material} · ผลิตประมาณ {s.leadDays} วัน</p>{s.description && <p className="mt-2 whitespace-pre-line">{s.description}</p>}<p className="mt-2 flex flex-wrap gap-4">{links.map(([k, t]) => s[k] && <a key={k} className="link" href={s[k]} target="_blank" rel="noopener noreferrer nofollow">{t}</a>)}{s.phone && <span>โทร {s.phone}</span>}</p></div>

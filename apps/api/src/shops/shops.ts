@@ -1,5 +1,5 @@
 import { Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
-import { canShowProductionInterest, type Me, moderateShopInput, quoteInput, type ShopApplication, shopApplicationInput, type ShopDetail, type ShopPartner, type ShopProfile, shopProfileInput, type ShopSummary, weightedScore } from '@printdrop/shared';
+import { canShowProductionInterest, type Me, moderateShopInput, type Partner, quoteInput, type ShopApplication, shopApplicationInput, type ShopDetail, type ShopPartner, type ShopProfile, shopProfileInput, type ShopSummary, weightedScore } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
 import { isUniqueViolation, PrismaService } from '../common/prisma.service.js';
@@ -21,12 +21,18 @@ export class ShopsService {
   }
   /** หน้าร้านสาธารณะ ทุกบทบาทเห็นข้อมูลเดียวกัน */
   async detail(id: string): Promise<ShopDetail> {
-    const [[summary], info, reviews] = await Promise.all([
+    const [[summary], info, reviews, partners] = await Promise.all([
       this.list(id), this.db.shop.findUnique({ where: { id }, select: profile }),
       this.db.review.findMany({ where: { order: { campaign: { shopId: id } } }, include: { order: { select: { buyer: { select: { name: true } }, campaign: { select: { design: { select: { name: true } } } } } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
+      this.db.$queryRaw<Partner[]>`
+        SELECT u.id, u.name, count(*)::int AS projects, (array_agg(d."imageUrl" ORDER BY d."createdAt" DESC))[1:3] AS covers
+        FROM "Campaign" c JOIN "Design" d ON d.id = c."designId" JOIN "User" u ON u.id = d."designerId"
+        WHERE c."shopId" = ${id}::uuid AND d.status = 'COMPLETED' AND d.moderation = 'APPROVED'
+          AND (SELECT e.confirmed FROM "PartnershipEvent" e WHERE e."designerId" = u.id AND e."shopId" = c."shopId" ORDER BY e.id DESC LIMIT 1)
+        GROUP BY u.id ORDER BY projects DESC, u.name`,
     ]);
     if (!summary || !info) throw new NotFoundException('ไม่พบร้านนี้');
-    return { ...summary, ...info, reviewList: reviews.map((r) => ({ id: r.id, score: r.shopScore, text: r.text, author: r.order.buyer.name, design: r.order.campaign.design.name })) };
+    return { ...summary, ...info, partners, reviewList: reviews.map((r) => ({ id: r.id, score: r.shopScore, text: r.text, author: r.order.buyer.name, design: r.order.campaign.design.name })) };
   }
   async mine(user: Me) {
     const shop = await this.db.shop.findUnique({ where: { ownerId: user.id }, select: { id: true, name: true, type: true, verified: true, ...profile } });

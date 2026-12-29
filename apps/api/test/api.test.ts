@@ -17,7 +17,7 @@ async function openCampaign(goal: number) {
   const form = new FormData();
   form.set('image', new Blob([Buffer.from('89504e470d0a1a0a00', 'hex')]), 'a.png');
   const { imageKey } = (await t.call(DEMO.mali, 'POST', '/files/images', form)).body;
-  const d = (await t.call(DEMO.mali, 'POST', '/designs', { name: 'กบทดสอบ', description: 'PLA', category: 'ฟิกเกอร์', imageKey, ownsRights: true })).body;
+  const d = (await t.call(DEMO.mali, 'POST', '/designs', { name: 'กบทดสอบ', description: 'PLA', category: 'ฟิกเกอร์', images: [imageKey], ownsRights: true })).body;
   assert.equal((await t.call(null, 'GET', `/designs/${d.slug}`)).status, 404, 'ก่อนอนุมัติคนทั่วไปต้องไม่เห็น');
   assert.equal((await t.call(DEMO.admin, 'POST', `/designs/${d.id}/moderate`, { approve: true, revision: 0 })).status, 204);
   await t.call(DEMO.mali, 'POST', `/designs/${d.id}/advance`);
@@ -230,7 +230,7 @@ test('แก้โพสต์: ต้องตรวจใหม่ ทีม�
   await t.call(DEMO.ploy, 'PUT', `${url}/like`);
   for (const [as, code] of [[null, 401], [DEMO.ploy, 403], [DEMO.mali, 404]] as const) { assert.equal((await t.call(as, 'PUT', url, edited)).status, code); assert.equal((await t.call(as, 'DELETE', url)).status, code); }
   assert.equal((await t.call(DEMO.fah, 'PUT', url, { ...edited, name: ' ' })).status, 400);
-  assert.equal((await t.call(DEMO.fah, 'PUT', url, { ...edited, imageKey: `${demoId(1)}.png` })).status, 400, 'ภาพต้องมีอยู่จริง');
+  assert.equal((await t.call(DEMO.fah, 'PUT', url, { ...edited, images: [`${demoId(1)}.png`] })).status, 400, 'ภาพต้องมีอยู่จริง');
   assert.equal((await t.call(DEMO.fah, 'PUT', url, edited)).status, 204);
   assert.equal((await t.call(null, 'GET', `/designs/${d.slug}`)).status, 404, 'ระหว่างรอตรวจคนอื่นไม่เห็น');
   assert.equal((await t.call(DEMO.fah, 'POST', `${url}/advance`)).status, 404);
@@ -512,4 +512,31 @@ test('วันเปิดจอง: เจ้าของตั้งและ
   assert.equal((await t.call(DEMO.ton, 'PUT', path, { opensAt: null })).status, 204);
   const open = await detail('old-guard');
   assert.equal((await t.call(DEMO.ton, 'PUT', `/designs/${open.id}/open-date`, soon)).status, 409);
+});
+
+test('โพสต์หลายภาพ: ไม่เกิน 10 เรียงตามที่ส่ง แก้ลำดับได้ และใช้ภาพของโพสต์อื่นไม่ได้', async () => {
+  const upload = async () => { const f = new FormData(); f.set('image', new Blob([Buffer.from('89504e470d0a1a0a00', 'hex')]), 'a.png'); return (await t.call(DEMO.fah, 'POST', '/files/images', f)).body.imageKey as string; };
+  const keys = await Promise.all(Array.from({ length: 11 }, upload)), url = (k: string) => `/files/images/${k}`, body = (images: string[]) => ({ name: 'หลายภาพ', description: 'PLA', category: 'ฟิกเกอร์', ownsRights: true, images });
+  for (const bad of [[], keys, [keys[0]!, keys[0]!], ['/art/cat.jpg'], ['../x.png'], [url(keys[0]!)]]) assert.equal((await t.call(DEMO.fah, 'POST', '/designs', body(bad))).status, 400);
+  const d = (await t.call(DEMO.fah, 'POST', '/designs', body(keys.slice(0, 10)))).body, seen = async () => (await detail(d.slug, DEMO.fah));
+  assert.deepEqual((await seen()).images, keys.slice(0, 10).map(url)); assert.equal((await seen()).imageUrl, url(keys[0]!));
+  assert.equal((await t.call(DEMO.fah, 'PUT', `/designs/${d.id}`, body(['/art/cat.jpg']))).status, 400, 'ภาพของโพสต์อื่น');
+  assert.equal((await t.call(DEMO.fah, 'PUT', `/designs/${d.id}`, body([url(keys[0]!), keys[0]!]))).status, 400, 'ภาพเดียวกันคนละรูปแบบ');
+  assert.equal((await t.call(DEMO.fah, 'PUT', `/designs/${d.id}`, body([url(keys[3]!), keys[10]!, url(keys[0]!)]))).status, 204);
+  assert.deepEqual((await seen()).images, [keys[3]!, keys[10]!, keys[0]!].map(url));
+  await t.db.report.create({ data: { reporterId: DEMO.ploy, designId: d.id, reason: 'SPAM' } });
+  const reported = (await t.call(DEMO.admin, 'GET', '/reports')).body.find((x: { id: string }) => x.id === d.id);
+  assert.equal(reported.design.images.length, 3, 'ทีมงานต้องเห็นทุกภาพ');
+});
+
+test('แกลเลอรี่งานที่ทำร่วมกัน: เห็นหลังร้านยืนยัน และมีเฉพาะงานที่ส่งมอบแล้ว', async () => {
+  const shop = await t.db.shop.findUniqueOrThrow({ where: { ownerId: DEMO.printhouse } }), get = () => t.call(null, 'GET', `/designers/${DEMO.ton}/partners/${shop.id}`), confirm = (m: string) => t.call(DEMO.printhouse, m, `/shops/mine/partners/${DEMO.ton}`);
+  assert.equal((await get()).status, 404);
+  await confirm('PUT');
+  const { status, body } = await get(); assert.equal(status, 200);
+  assert.deepEqual([body.designer.name, body.shop.name, body.designs.map((d: { slug: string }) => d.slug)], ['Ton Forge', 'PrintHouse', ['shelf-guard']]);
+  assert.deepEqual((await t.call(null, 'GET', `/shops/${shop.id}`)).body.partners, [{ id: DEMO.ton, name: 'Ton Forge', projects: 1, covers: ['/art/monster.jpg'] }]);
+  assert.equal((await t.call(null, 'GET', `/designers/${DEMO.fah}/partners/${shop.id}`)).status, 404);
+  await confirm('DELETE'); assert.equal((await get()).status, 404);
+  assert.deepEqual((await t.call(null, 'GET', `/shops/${shop.id}`)).body.partners, []);
 });

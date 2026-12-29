@@ -83,13 +83,16 @@ export const listDesignsQuery = z.object({
   sort: z.enum(['trending', 'likes', 'interests', 'latest', 'closing']).default('trending'),
   page: z.coerce.number().int().min(1).max(1000).default(1),
 });
+export const MAX_IMAGES = 10, MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const createDesignInput = z.object({
-  name: text(60), description: text(500), category: z.enum(CATEGORIES), imageKey: z.string().regex(/^[0-9a-f-]{36}\.(png|jpg|webp)$/),
+  name: text(60), description: text(500), category: z.enum(CATEGORIES),
+  /** imageKey ที่เพิ่งอัปโหลด หรือ URL ภาพเดิมของโพสต์ตอนแก้ไข ภาพแรกคือภาพปก */
+  images: z.array(z.string().min(1).max(200)).min(1).max(MAX_IMAGES).refine((v) => new Set(v).size === v.length, 'มีภาพซ้ำกัน'),
   ownsRights: z.literal(true),
 });
 export const becomeDesignerInput = z.object({ bio: z.string().trim().max(300) });
 /** ไม่ส่งภาพมา = ใช้ภาพเดิม */
-export const updateDesignInput = createDesignInput.partial({ imageKey: true });
+export const updateDesignInput = createDesignInput.partial({ images: true });
 /** revision คือฉบับที่ทีมงานเห็นตอนตรวจ กันการอนุมัติฉบับที่ถูกแก้ระหว่างนั้น */
 export const moderateInput = z.object({ approve: z.boolean(), revision: z.number().int().min(0) });
 /** วันที่คาดว่าจะเปิดจอง null คือยังไม่กำหนด */
@@ -169,13 +172,13 @@ export interface AdminOrders {
   page: number; pages: number; total: number; counts: Record<OrderStatus, number>;
 }
 export interface ReportedItem {
-  id: string; latestAt: string; design: { slug: string; name: string; status: DesignStatus; moderation: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REMOVED'; imageUrl: string; description: string; revision: number; designer: string };
+  id: string; latestAt: string; design: { slug: string; name: string; status: DesignStatus; moderation: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REMOVED'; images: string[]; description: string; revision: number; designer: string };
   /** null คือรายงานโพสต์ */
   comment: { text: string; author: string; deleted: boolean } | null;
   reports: { id: string; reason: keyof typeof REPORT_REASONS; detail: string | null; reporter: string; createdAt: string }[];
 }
 export interface ShopApplication extends ShopProfile { id: string; name: string; type: string; rejection: string | null; revision: number; submittedAt: string }
-export interface ShopDetail extends ShopSummary, Omit<ShopProfile, 'material' | 'leadDays'> { reviewList: { id: string; score: number; text: string; author: string; design: string }[] }
+export interface ShopDetail extends ShopSummary, Omit<ShopProfile, 'material' | 'leadDays'> { partners: Partner[]; reviewList: { id: string; score: number; text: string; author: string; design: string }[] }
 export interface CampaignView { id: string; priceSatang: number; goal: number; paid: number; closesAt: string; open: boolean; shop: { id: string; name: string }; leadDays: number;
   /** ผู้ที่เปิดดูเป็นร้านที่ผลิตงานนี้ จึงจองและรีวิวไม่ได้ */
   producing: boolean;
@@ -183,6 +186,8 @@ export interface CampaignView { id: string; priceSatang: number; goal: number; p
   staff: boolean }
 export interface DesignCard {
   id: string; slug: string; name: string; description: string; category: string; imageUrl: string; status: DesignStatus;
+  /** ทุกภาพตามลำดับ ภาพแรกคือ imageUrl */
+  images: string[];
   designer: { id: string; name: string; rank: Rank };
   /** วันที่คาดว่าจะเปิดจอง มีค่าเฉพาะก่อนเปิดจองและยังไม่เลยกำหนด */
   opensAt: string | null;
@@ -193,12 +198,16 @@ export interface DesignCard {
   viewerShop: { verified: boolean; interested: boolean; quoted: boolean } | null;
   campaign: CampaignView | null;
 }
+/** คู่ร่วมงานที่ร้านยืนยันแล้ว covers คือภาพปกงานล่าสุดไม่เกิน 3 ภาพ */
+export interface Partner { id: string; name: string; projects: number; covers: string[] }
+/** งานที่ส่งมอบสำเร็จของดีไซเนอร์กับร้านคู่หนึ่ง */
+export interface PartnerWork { designer: { id: string; name: string }; shop: { id: string; name: string }; designs: DesignCard[] }
 export interface DesignerProfile {
   id: string; name: string; bio: string; rank: Rank; followers: number; following: boolean; designs: DesignCard[];
   /** revoked คือเหตุผลที่ทีมงานถอน ส่งให้เฉพาะเจ้าของและทีมงาน */
   trophies: { key: Trophy; earned: boolean; revoked: string | null }[];
   /** เฉพาะร้านที่ยืนยันแล้ว projects นับงานที่ส่งมอบสำเร็จ */
-  partners: { id: string; name: string; projects: number }[];
+  partners: Partner[];
   reviews: { id: string; score: number; text: string; author: string; design: string }[];
 }
 /** ดีไซเนอร์ที่ร้านเคยส่งมอบงานให้สำเร็จ */

@@ -59,16 +59,18 @@ export async function requestRefund(_: ActionState, d: FormData) { return run(()
 export async function review(_: ActionState, d: FormData) { return run(() => api(`/orders/${seg(d, 'id')}/review`, { method: 'POST', body: { designScore: Number(d.get('designScore')), shopScore: Number(d.get('shopScore')), text: str(d, 'text') } })); }
 
 export async function becomeDesigner(_: ActionState, d: FormData) { return run(() => api('/me/designer', { method: 'POST', body: { bio: str(d, 'bio') } }), undefined, '/studio'); }
-/** อัปโหลดภาพถ้ามี แล้วคืนข้อมูลโพสต์สำหรับส่งต่อให้ API */
-async function designBody(d: FormData) {
-  const file = d.get('image'), body = { name: str(d, 'name'), description: str(d, 'description'), category: str(d, 'category'), ownsRights: d.get('ownsRights') === 'on' };
-  if (!(file instanceof File) || !file.size) return body;
-  const image = new FormData(); image.set('image', file);
-  return { ...body, imageKey: (await api<{ imageKey: string }>('/files/images', { method: 'POST', body: image })).imageKey };
+/** อัปโหลดหนึ่งภาพ คืน key สำหรับส่งไปกับโพสต์ */
+export async function uploadImage(d: FormData): Promise<{ key?: string; error?: string }> {
+  const image = new FormData(), file = d.get('image');
+  if (!(file instanceof File)) return { error: 'ไม่พบไฟล์ภาพ' };
+  image.set('image', file);
+  try { return { key: (await api<{ imageKey: string }>('/files/images', { method: 'POST', body: image })).imageKey }; }
+  catch (e) { if (e instanceof ApiError) return { error: e.message }; throw e; }
 }
-export async function createDesign(_: ActionState, d: FormData) { return run(async () => api('/designs', { method: 'POST', body: await designBody(d) }), 'ส่งให้ทีมงานตรวจแล้ว'); }
+const designBody = (d: FormData) => ({ name: str(d, 'name'), description: str(d, 'description'), category: str(d, 'category'), ownsRights: d.get('ownsRights') === 'on', images: d.getAll('images').map(String) });
+export async function createDesign(_: ActionState, d: FormData) { return run(() => api('/designs', { method: 'POST', body: designBody(d) }), 'ส่งให้ทีมงานตรวจแล้ว'); }
 export async function updateDesign(_: ActionState, d: FormData): Promise<ActionState> {
-  const r = await run(async () => api(`/designs/${seg(d, 'id')}`, { method: 'PUT', body: await designBody(d) }));
+  const r = await run(() => api(`/designs/${seg(d, 'id')}`, { method: 'PUT', body: designBody(d) }));
   if (r?.error) return r;
   redirect('/studio');
 }

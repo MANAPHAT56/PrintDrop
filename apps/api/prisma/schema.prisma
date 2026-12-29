@@ -155,7 +155,10 @@ model Design {
   name           String
   description    String
   category       String
+  /// ภาพปก
   imageUrl       String
+  /// ภาพถัดจากภาพปก เรียงตามที่แสดง
+  moreImages     String[]             @default([])
   status         DesignStatus         @default(VALIDATION)
   moderation     Moderation           @default(PENDING)
   /// เพิ่มทุกครั้งที่เจ้าของแก้โพสต์

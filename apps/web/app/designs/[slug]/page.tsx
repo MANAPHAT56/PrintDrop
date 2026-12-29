@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { DesignBadge, Meter, Panel, RankBadge, Stepper } from '@/components/ui';
+import { Gallery } from '@/components/ui/gallery';
 import { ActionForm } from '@/components/ui/action-form';
 import { FollowButton, InterestButton, LikeButton, OpenDate } from '@/features/designs/design-card';
 import { ShareBox } from '@/features/designs/share-box';
@@ -22,8 +23,8 @@ export default async function DesignPage({ params }: PageProps<'/designs/[slug]'
   return (
     <>
       <section className="grid items-center gap-8 py-6 md:grid-cols-2">
-        <img src={d.imageUrl} alt={d.name} className="aspect-4/3 w-full rounded-card bg-line object-cover" />
-        <div className="grid gap-3"><h1>{d.name}</h1>
+        <Gallery images={d.images} name={d.name} className="aspect-square rounded-card md:aspect-4/3" />
+        <div className="grid min-w-0 gap-3"><h1>{d.name}</h1>
           <div className="flex flex-wrap items-center gap-3"><Link className="link" href={`/designers/${d.designer.id}`}>{d.designer.name}</Link><RankBadge rank={d.designer.rank} />{!d.mine && <FollowButton id={d.designer.id} following={d.following} next={next} />}</div>
           {d.status !== 'VALIDATION' && <p><DesignBadge status={d.status} /></p>}<p>{d.description}</p>
           {canShowInterest(d.status) && <div><OpenDate d={d} />{d.opensAt && <p className="text-sm text-gray">เป็นวันโดยประมาณ ดีไซเนอร์อาจเลื่อนได้</p>}</div>}

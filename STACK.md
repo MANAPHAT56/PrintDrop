@@ -69,6 +69,7 @@ auth, designs, shops, campaigns, orders, payments, reviews, files
 
 ## แก้ไขและลบโพสต์
 - `PUT /designs/:id` และ `DELETE /designs/:id` เฉพาะเจ้าของ และเฉพาะสถานะใน `EDITABLE_STATUSES`
+- `images` 1 ถึง 10 รายการ เป็น `imageKey` ที่อัปโหลดแล้ว หรือ URL ภาพเดิมของโพสต์นั้นตอนแก้ ภาพแรกเก็บใน `imageUrl` ที่เหลือใน `moreImages` หน้าเว็บอัปโหลดทีละภาพผ่าน `POST /files/images`
 - แก้แล้ว `moderation` กลับเป็น PENDING และ `revision` เพิ่ม ทีมงานต้องส่ง `revision` ที่เห็นตอนตรวจ
 - ลบคือเปลี่ยน `moderation` เป็น REMOVED ข้อมูลและไฟล์ภาพยังอยู่เป็นหลักฐาน
 - `GET /designs/mine?page=` หน้าละ 5 รายการ
@@ -103,6 +104,7 @@ auth, designs, shops, campaigns, orders, payments, reviews, files
 - ไลค์นับเฉพาะโพสต์ที่อนุมัติ จองครบเป้านับหลังปิดจองแล้วเท่านั้น
 - `PUT`/`DELETE /designers/:id/trophies/:trophy/revocation` เฉพาะทีมงาน เหตุผลส่งให้เฉพาะเจ้าของและทีมงาน
 - `GET /shops/mine/partners` และ `PUT`/`DELETE /shops/mine/partners/:designerId` เฉพาะร้านที่ส่งมอบงานให้ดีไซเนอร์คนนั้นสำเร็จแล้ว
+- `GET /designers/:id/partners/:shopId` แกลเลอรี่งานที่ส่งมอบแล้วของคู่นั้น ตอบ 404 ถ้าร้านยังไม่ยืนยัน
 - `PartnershipEvent` เพิ่มแถวใหม่ทุกครั้งที่สถานะเปลี่ยน แถวล่าสุดคือสถานะปัจจุบัน
 
 ## โครงสร้างโค้ด

@@ -79,7 +79,14 @@ async function seedOpenDates(db: PrismaClient) {
   for (const [slug, n] of [['monster-home', 14], ['frog-desk', 30]] as const) count += (await db.design.updateMany({ where: { slug, status: { in: ['VALIDATION', 'PLANNING'] } }, data: { expectedOpenAt: day(n) } })).count;
   return count > 0;
 }
-const seedExtras = async (db: PrismaClient) => { const orders = await seedOrderExamples(db), roles = await seedRoleOrders(db), dates = await seedOpenDates(db); return orders || roles || dates; };
+/** มุมใกล้ที่ตัดจากภาพเดิม ไว้ลองเลื่อนดูหลายภาพ */
+async function seedImages(db: PrismaClient) {
+  if (await db.design.count({ where: { moreImages: { isEmpty: false } } })) return false;
+  let count = 0;
+  for (const [slug, art] of [['cat-pilot', 'cat'], ['shelf-guard', 'monster']] as const) count += (await db.design.updateMany({ where: { slug, imageUrl: `/art/${art}.jpg` }, data: { moreImages: [2, 3].map((n) => `/art/${art}-${n}.jpg`) } })).count;
+  return count > 0;
+}
+const seedExtras = async (db: PrismaClient) => { const orders = await seedOrderExamples(db), roles = await seedRoleOrders(db), dates = await seedOpenDates(db), images = await seedImages(db); return orders || roles || dates || images; };
 
 export async function seed(databaseUrl: string) {
   const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
