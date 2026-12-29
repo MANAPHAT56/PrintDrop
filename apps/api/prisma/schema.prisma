@@ -92,6 +92,8 @@ model User {
   revokedTrophies TrophyRevocation[] @relation("trophyOwner")
   trophyRevokes   TrophyRevocation[] @relation("trophyRevoker")
   partnerships    PartnershipEvent[]
+  premiumRequests PremiumRequest[]
+  privateFiles    PrivateFile[]
 }
 
 /// ถ้วยคำนวณจากข้อมูลจริงเสมอ ตารางนี้เก็บเฉพาะถ้วยที่ทีมงานถอน
@@ -121,30 +123,35 @@ model PartnershipEvent {
 }
 
 model Shop {
-  id           String               @id @default(uuid()) @db.Uuid
-  ownerId      String               @unique @db.Uuid
-  owner        User                 @relation(fields: [ownerId], references: [id])
-  name         String
-  type         String
-  material     String
-  leadDays     Int
-  verified     Boolean              @default(false)
+  id              String               @id @default(uuid()) @db.Uuid
+  ownerId         String               @unique @db.Uuid
+  owner           User                 @relation(fields: [ownerId], references: [id])
+  name            String
+  /// ค่าใน SHOP_TYPES มีได้หลายประเภท
+  types           String[]
+  material        String
+  leadDays        Int
+  verified        Boolean              @default(false)
   /// เหตุผลที่ทีมงานไม่อนุมัติใบสมัครล่าสุด
-  rejection    String?
+  rejection       String?
   /// เพิ่มทุกครั้งที่ส่งใบสมัครใหม่
-  revision     Int                  @default(0)
+  revision        Int                  @default(0)
   /// เวลาที่ส่งใบสมัครและยอมรับข้อตกลงล่าสุด
-  submittedAt  DateTime             @default(now())
-  description  String               @default("")
-  facebook     String               @default("")
-  instagram    String               @default("")
-  line         String               @default("")
-  website      String               @default("")
-  phone        String               @default("")
-  quotes       Quote[]
-  campaigns    Campaign[]
-  interests    ProductionInterest[]
-  partnerships PartnershipEvent[]
+  submittedAt     DateTime             @default(now())
+  description     String               @default("")
+  facebook        String               @default("")
+  instagram       String               @default("")
+  line            String               @default("")
+  website         String               @default("")
+  phone           String               @default("")
+  quotes          Quote[]
+  campaigns       Campaign[]
+  interests       ProductionInterest[]
+  partnerships    PartnershipEvent[]
+  premiumPosts    PremiumPost[]
+  premiumTemplate PremiumTemplate?
+  premiumRequests PremiumRequest[]
+  contactClicks   ShopContactClick[]
 }
 
 model Design {
@@ -159,6 +166,8 @@ model Design {
   imageUrl       String
   /// ภาพถัดจากภาพปก เรียงตามที่แสดง
   moreImages     String[]             @default([])
+  links          String[]             @default([])
+  files          PrivateFile[]
   status         DesignStatus         @default(VALIDATION)
   moderation     Moderation           @default(PENDING)
   /// เพิ่มทุกครั้งที่เจ้าของแก้โพสต์
@@ -356,4 +365,107 @@ model Review {
   text        String
   createdAt   DateTime @default(now())
   order       Order    @relation(fields: [orderId], references: [id])
+}
+
+enum PremiumStatus {
+  SENT
+  QUOTED
+  DECLINED
+  CANCELLED
+}
+
+/// ผลงานของพรีเมียมที่ร้านโพสต์เอง แยกจาก Design ซึ่งเป็นผลงานพรีออเดอร์ของดีไซเนอร์
+model PremiumPost {
+  id          String           @id @default(uuid()) @db.Uuid
+  shopId      String           @db.Uuid
+  title       String
+  description String
+  category    String
+  technique   String
+  imageUrl    String
+  moreImages  String[]         @default([])
+  links       String[]         @default([])
+  files       PrivateFile[]
+  moderation  Moderation       @default(PENDING)
+  /// เพิ่มทุกครั้งที่ร้านแก้โพสต์
+  revision    Int              @default(0)
+  /// เหตุผลที่ทีมงานไม่อนุมัติหรือซ่อน ร้านเห็นข้อความนี้
+  rejection   String?
+  createdAt   DateTime         @default(now())
+  shop        Shop             @relation(fields: [shopId], references: [id])
+  requests    PremiumRequest[]
+
+  @@index([moderation, createdAt])
+  @@index([shopId])
+}
+
+/// แบบฟอร์มขอใบเสนอราคาที่ร้านตั้งเอง fields ตรวจด้วย premiumTemplateInput
+model PremiumTemplate {
+  shopId      String  @id @db.Uuid
+  open        Boolean
+  note        String
+  minQuantity Int
+  fields      Json
+  /// เพิ่มทุกครั้งที่บันทึก กันลูกค้าส่งคำตอบของแบบฟอร์มเก่า
+  revision    Int     @default(0)
+  shop        Shop    @relation(fields: [shopId], references: [id])
+}
+
+/// คำขอใบเสนอราคา ไม่ใช่คำสั่งซื้อ และไม่มีการรับเงินในระบบ
+model PremiumRequest {
+  id          String        @id @default(uuid()) @db.Uuid
+  number      Int           @unique @default(autoincrement())
+  shopId      String        @db.Uuid
+  buyerId     String        @db.Uuid
+  postId      String?       @db.Uuid
+  quantity    Int
+  contact     String
+  /// สำเนาคำถามและคำตอบตอนส่ง ร้านแก้แบบฟอร์มภายหลังไม่กระทบ
+  answers     Json
+  status      PremiumStatus @default(SENT)
+  totalSatang Int?
+  leadDays    Int?
+  /// ข้อความของร้านพร้อมราคา หรือเหตุผลที่ไม่รับงาน
+  reply       String?
+  repliedAt   DateTime?
+  createdAt   DateTime      @default(now())
+  shop        Shop          @relation(fields: [shopId], references: [id])
+  buyer       User          @relation(fields: [buyerId], references: [id])
+  post        PremiumPost?  @relation(fields: [postId], references: [id])
+  files       PrivateFile[]
+
+  @@index([shopId, createdAt])
+  @@index([buyerId, createdAt])
+}
+
+/// ไฟล์ที่เปิดได้เฉพาะผู้อัปโหลดกับร้านที่ได้รับคำขอ
+model PrivateFile {
+  id            String          @id @default(uuid()) @db.Uuid
+  ownerId       String          @db.Uuid
+  requestId     String?         @db.Uuid
+  designId      String?         @db.Uuid
+  premiumPostId String?         @db.Uuid
+  key           String
+  name          String
+  createdAt     DateTime        @default(now())
+  owner         User            @relation(fields: [ownerId], references: [id])
+  request       PremiumRequest? @relation(fields: [requestId], references: [id])
+
+  design      Design?      @relation(fields: [designId], references: [id])
+  premiumPost PremiumPost? @relation(fields: [premiumPostId], references: [id])
+
+  @@index([ownerId, requestId])
+  @@index([designId])
+  @@index([premiumPostId])
+}
+
+/// นับการกดช่องทางติดต่อ ไม่เก็บว่าใครกด
+model ShopContactClick {
+  id        Int      @id @default(autoincrement())
+  shopId    String   @db.Uuid
+  channel   String
+  createdAt DateTime @default(now())
+  shop      Shop     @relation(fields: [shopId], references: [id])
+
+  @@index([shopId])
 }

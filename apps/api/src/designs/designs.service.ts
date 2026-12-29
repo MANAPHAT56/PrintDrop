@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { canShowInterest, COUNTED_ORDER_STATUSES, DESIGNER_NEXT, EDITABLE_STATUSES, isBeforePreorder, type createDesignInput, type DesignCard, type DesignDetail, type DesignerProfile, earnedTrophies, type listDesignsQuery, type Me, type moderateInput, type openDateInput, type PartnerWork, rankOf, type Trophy, TROPHY_KEYS, type TrophyStats, type updateDesignInput } from '@printdrop/shared';
+import { canPrint, canShowInterest, COUNTED_ORDER_STATUSES, DESIGNER_NEXT, EDITABLE_STATUSES, isBeforePreorder, type createDesignInput, type DesignCard, type DesignDetail, type DesignerProfile, earnedTrophies, type listDesignsQuery, type Me, type moderateInput, type openDateInput, type PartnerWork, rankOf, type Trophy, TROPHY_KEYS, type TrophyStats, type updateDesignInput } from '@printdrop/shared';
 import type { z } from 'zod';
 import { PrismaService } from '../common/prisma.service.js';
+import { Attachments, fileList } from '../files/attachments.js';
 import { imagesOf, ImageStorage } from '../files/files.js';
 import { Prisma } from '../generated/prisma/client.js';
 
@@ -16,7 +17,7 @@ type Row = Prisma.DesignGetPayload<{ include: typeof include }>;
 
 @Injectable()
 export class DesignsService {
-  constructor(private readonly db: PrismaService, private readonly images: ImageStorage) {}
+  constructor(private readonly db: PrismaService, private readonly images: ImageStorage, private readonly files: Attachments) {}
 
   /** จำนวนชิ้นที่จ่ายแล้วต่อแคมเปญ คำนวณจากคำสั่งซื้อเสมอ */
   async paidUnits(campaignIds: string[]) {
@@ -38,7 +39,7 @@ export class DesignsService {
       this.paidUnits(rows.flatMap((r) => r.campaign?.id ?? [])), this.ranks(designers),
       user ? this.db.like.findMany({ where: mine }) : [], user ? this.db.interest.findMany({ where: mine }) : [],
       user ? this.db.follow.findMany({ where: { followerId: user.id, designerId: { in: designers } } }) : [],
-      user?.role === 'SHOP' ? this.db.shop.findUnique({ where: { ownerId: user.id }, select: { verified: true, interests: { where: { designId: { in: ids } }, select: { designId: true } }, quotes: { where: { designId: { in: ids } }, select: { designId: true } } } }) : null,
+      user?.role === 'SHOP' ? this.db.shop.findUnique({ where: { ownerId: user.id }, select: { verified: true, types: true, interests: { where: { designId: { in: ids } }, select: { designId: true } }, quotes: { where: { designId: { in: ids } }, select: { designId: true } } } }) : null,
     ]);
     const likedIds = new Set(liked.map((x) => x.designId)), interestedIds = new Set(interested.map((x) => x.designId)), followingIds = new Set(following.map((x) => x.designerId));
     return rows.map((r) => ({
@@ -47,7 +48,7 @@ export class DesignsService {
       opensAt: isBeforePreorder(r.status) && r.expectedOpenAt && +r.expectedOpenAt + DAY > Date.now() ? r.expectedOpenAt.toISOString() : null,
       likes: r._count.likes, interests: r._count.interests, shares: r._count.shares, comments: r._count.comments,
       liked: likedIds.has(r.id), interested: interestedIds.has(r.id), following: followingIds.has(r.designerId), mine: r.designerId === user?.id,
-      viewerShop: shop && { verified: shop.verified, interested: shop.interests.some((x) => x.designId === r.id), quoted: shop.quotes.some((x) => x.designId === r.id) },
+      viewerShop: shop && { verified: shop.verified, prints: canPrint(shop.types), interested: shop.interests.some((x) => x.designId === r.id), quoted: shop.quotes.some((x) => x.designId === r.id) },
       campaign: r.campaign && {
         id: r.campaign.id, priceSatang: r.campaign.priceSatang, goal: r.campaign.goal, paid: paid.get(r.campaign.id) ?? 0, closesAt: r.campaign.closesAt.toISOString(),
         open: r.status === 'PREORDER' && !r.campaign.closedAt && r.campaign.closesAt > new Date(), shop: { id: r.campaign.shop.id, name: r.campaign.shop.name }, leadDays: r.campaign.quote.leadDays,
@@ -75,8 +76,8 @@ export class DesignsService {
     const row = await this.db.design.findUnique({ where: { slug }, include });
     // ผลงานที่ยังไม่อนุมัติเห็นเฉพาะเจ้าของและทีมงาน
     if (!row || row.moderation === 'REMOVED' || (row.moderation !== 'APPROVED' && row.designerId !== user?.id && user?.role !== 'ADMIN')) throw new NotFoundException('ไม่พบผลงานนี้');
-    const [[card], comments] = await Promise.all([this.cards([row], user), this.db.comment.findMany({ where: { designId: row.id, deletedAt: null }, include: { author: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 100 })]);
-    return { ...card, commentList: comments.map((c) => ({ id: c.id, text: c.text, author: c.author.name, mine: c.authorId === user?.id, createdAt: c.createdAt.toISOString() })) };
+    const [[card], files, comments] = await Promise.all([this.cards([row], user), this.db.privateFile.findMany({ where: { designId: row.id }, ...fileList }), this.db.comment.findMany({ where: { designId: row.id, deletedAt: null }, include: { author: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 100 })]);
+    return { ...card, links: row.links, files, commentList: comments.map((c) => ({ id: c.id, text: c.text, author: c.author.name, mine: c.authorId === user?.id, createdAt: c.createdAt.toISOString() })) };
   }
 
   /** หน้าที่เกินจำนวนจริงจะได้หน้าสุดท้าย เช่นหลังลบรายการสุดท้ายของหน้า */
@@ -98,7 +99,7 @@ export class DesignsService {
       FROM "Review" r JOIN "Order" o ON o.id = r."orderId" JOIN "Campaign" c ON c.id = o."campaignId" WHERE c."shopId" = ANY(${shopIds}::uuid[]) GROUP BY 1`;
     return new Map(rows.map(({ id, ...score }) => [id, score]));
   }
-  pending() { return this.db.design.findMany({ where: { moderation: 'PENDING' }, orderBy: { createdAt: 'asc' }, include: { designer: { select: { name: true } } } }); }
+  pending() { return this.db.design.findMany({ where: { moderation: 'PENDING' }, orderBy: { createdAt: 'asc' }, include: { designer: { select: { name: true } }, files: fileList } }); }
 
   private async trophyStats(id: string): Promise<TrophyStats> {
     const [row] = await this.db.$queryRaw<TrophyStats[]>`
@@ -148,31 +149,27 @@ export class DesignsService {
     return { designer, shop, designs: await this.cards(rows, user) };
   }
 
-  /** ภาพใหม่ต้องอัปโหลดแล้ว ภาพเดิมใช้ได้เฉพาะของโพสต์นี้ */
-  private async imageData(images: string[], current: string[] = []) {
-    const urls = await Promise.all(images.map(async (v) => {
-      if (current.includes(v)) return v;
-      if (!(await this.images.exists(v))) throw new BadRequestException('ไม่พบภาพที่อัปโหลด');
-      return `/files/images/${v}`;
-    }));
-    if (new Set(urls).size !== urls.length) throw new BadRequestException('มีภาพซ้ำกัน');
-    return { imageUrl: urls[0]!, moreImages: urls.slice(1) };
-  }
-
   async create(input: z.infer<typeof createDesignInput>, user: Me) {
-    const images = await this.imageData(input.images);
-    return this.db.design.create({ data: { slug: randomBytes(6).toString('hex'), designerId: user.id, name: input.name, description: input.description, category: input.category, ...images }, select: { id: true, slug: true } });
+    const images = await this.images.resolve(input.images);
+    return this.db.$transaction(async (tx) => {
+      const d = await tx.design.create({ data: { slug: randomBytes(6).toString('hex'), designerId: user.id, name: input.name, description: input.description, category: input.category, links: input.links, ...images }, select: { id: true, slug: true } });
+      await this.files.attach(tx, input.files ?? [], { designId: d.id }, user);
+      return d;
+    });
   }
 
   /** แก้แล้วต้องตรวจใหม่ทุกครั้ง ไม่เช่นนั้นจะเปลี่ยนเนื้อหาหลังอนุมัติได้ */
   async update(id: string, input: z.infer<typeof updateDesignInput>, user: Me) {
     await this.own(id, user);
-    const images = input.images ? await this.imageData(input.images, imagesOf(await this.db.design.findUniqueOrThrow({ where: { id } }))) : {};
-    const { count } = await this.db.design.updateMany({
-      where: { id, designerId: user.id, moderation: { not: 'REMOVED' }, status: { in: [...EDITABLE_STATUSES] }, quotes: { none: {} } },
-      data: { name: input.name, description: input.description, category: input.category, ...images, moderation: 'PENDING', hiddenReason: null, revision: { increment: 1 } },
-    });
-    if (!count) throw new ConflictException('แก้ไขไม่ได้หลังมีร้านเสนอราคาหรือเปิดจองแล้ว');
+    const images = input.images ? await this.images.resolve(input.images, imagesOf(await this.db.design.findUniqueOrThrow({ where: { id } }))) : {};
+    await this.files.discard(await this.db.$transaction(async (tx) => {
+      const { count } = await tx.design.updateMany({
+        where: { id, designerId: user.id, moderation: { not: 'REMOVED' }, status: { in: [...EDITABLE_STATUSES] }, quotes: { none: {} } },
+        data: { name: input.name, description: input.description, category: input.category, links: input.links, ...images, moderation: 'PENDING', hiddenReason: null, revision: { increment: 1 } },
+      });
+      if (!count) throw new ConflictException('แก้ไขไม่ได้หลังมีร้านเสนอราคาหรือเปิดจองแล้ว');
+      return input.files ? this.files.attach(tx, input.files, { designId: id }, user) : [];
+    }));
   }
   /** เปลี่ยนได้จนกว่าจะเปิดจอง ไม่ต้องตรวจโพสต์ใหม่ เพราะไม่ได้แก้เนื้อหา */
   async setOpenDate(id: string, { opensAt }: z.infer<typeof openDateInput>, user: Me) {

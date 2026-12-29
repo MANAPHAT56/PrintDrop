@@ -23,6 +23,11 @@ export async function api<T = void>(path: string, init: { method?: string; body?
   if (!r.ok) throw new ApiError(r.status, r.status < 500 || r.status === 503 ? (data?.message ?? 'ทำรายการไม่สำเร็จ') : 'ระบบขัดข้อง ลองใหม่อีกครั้ง');
   return data as T;
 }
+/** ไฟล์ส่วนตัว ส่งต่อจาก API โดยไม่ผ่านเส้นทางภาพสาธารณะ */
+export async function apiFile(path: string) {
+  const token = (await cookies()).get(SESSION)?.value;
+  return fetch(base + path, { cache: 'no-store', headers: token ? { authorization: `Bearer ${token}` } : {} });
+}
 /** token หมดอายุถือว่ายังไม่เข้าสู่ระบบ */
 export const getMe = cache(async (): Promise<Me | null> => {
   if (!(await cookies()).has(SESSION)) return null;

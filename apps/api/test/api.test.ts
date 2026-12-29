@@ -275,7 +275,7 @@ test('ร้านสนใจผลิต: แยกจากสนใจซื
   const m = await mine();
   assert.equal(m.interests, 1); assert.deepEqual(m.interestedShops.map((s: { name: string; quoted: boolean }) => [s.name, s.quoted]), [['PrintHouse', false], ['LayerLab', false]]);
   assert.ok(m.interestedShops[0].reviews > 0 && m.interestedShops[0].average > 0);
-  assert.deepEqual((await detail(d.slug, DEMO.layerlab)).viewerShop, { verified: true, interested: true, quoted: false });
+  assert.deepEqual((await detail(d.slug, DEMO.layerlab)).viewerShop, { verified: true, prints: true, interested: true, quoted: false });
   for (const as of [null, DEMO.ploy, DEMO.fah]) { const v = await detail(d.slug, as); assert.equal(v.viewerShop, null); assert.ok(!JSON.stringify(v).includes('LayerLab'), 'คนอื่นต้องไม่เห็นชื่อร้านที่สนใจ'); }
   assert.equal((await press(DEMO.layerlab, 'DELETE')).status, 204);
   assert.deepEqual((await mine()).interestedShops.map((s: { name: string }) => s.name), ['PrintHouse']);
@@ -284,7 +284,7 @@ test('ร้านสนใจผลิต: แยกจากสนใจซื
   assert.equal((await press(DEMO.layerlab)).status, 409, 'ขั้นหาร้านผลิตต้องเสนอราคา');
   assert.equal((await t.call(DEMO.printhouse, 'POST', `${url}/quotes`, { unitCostSatang: 100, moq: 1, leadDays: 5, terms: 'x' })).status, 201);
   assert.equal((await mine()).interestedShops[0].quoted, true);
-  assert.deepEqual((await detail(d.slug, DEMO.printhouse)).viewerShop, { verified: true, interested: true, quoted: true });
+  assert.deepEqual((await detail(d.slug, DEMO.printhouse)).viewerShop, { verified: true, prints: true, interested: true, quoted: true });
 });
 
 test('ร้านยื่นหลังเปิดจองไม่ได้ และร้านที่ยังไม่ยืนยันใช้ไม่ได้', async () => {
@@ -294,7 +294,7 @@ test('ร้านยื่นหลังเปิดจองไม่ได�
   const hidden = await newDesign(DEMO.fah, 4, { moderation: 'PENDING' });
   assert.equal((await t.call(DEMO.printhouse, 'PUT', `/designs/${hidden.id}/production-interest`)).status, 404);
   const who = demoId(140), d = await newDesign(DEMO.fah, 5);
-  await t.db.user.update({ where: { id: who }, data: { role: 'SHOP' } }); await t.db.shop.create({ data: { ownerId: who, name: 'ร้านใหม่', type: 'FDM', material: 'PLA', leadDays: 7 } });
+  await t.db.user.update({ where: { id: who }, data: { role: 'SHOP' } }); await t.db.shop.create({ data: { ownerId: who, name: 'ร้านใหม่', types: ['FDM'], material: 'PLA', leadDays: 7 } });
   assert.equal((await t.call(who, 'PUT', `/designs/${d.id}/production-interest`)).status, 403);
   assert.equal((await detail(d.slug, who)).viewerShop.verified, false);
 });
@@ -351,11 +351,11 @@ test('จัดส่ง: เฉพาะร้านเจ้าของงา
 });
 
 test('สมัครเปิดร้าน: เป็นผู้ซื้อจนกว่าจะอนุมัติ ไม่ผ่านแล้วแก้ส่งใหม่ได้ และอนุมัติฉบับเก่าไม่ได้', async () => {
-  const who = demoId(150), form = { name: 'ร้านทดสอบสมัคร', type: 'FDM', description: '', material: 'PLA', leadDays: 14, facebook: '', instagram: '', line: '', website: '', phone: '081-234-5678', agreed: true };
+  const who = demoId(150), form = { name: 'ร้านทดสอบสมัคร', types: ['FDM'], description: '', material: 'PLA', leadDays: 14, facebook: '', instagram: '', line: '', website: '', phone: '081-234-5678', agreed: true };
   const apply = (as: string | null, extra = {}) => t.call(as, 'PUT', '/shops/application', { ...form, ...extra }), mine = () => t.call(who, 'GET', '/shops/application'), role = async () => (await t.call(who, 'GET', '/me')).body.role;
   for (const [as, code] of [[null, 401], [DEMO.mali, 403], [DEMO.layerlab, 403], [DEMO.admin, 403]] as const) assert.equal((await apply(as)).status, code);
   assert.equal((await mine()).status, 404);
-  for (const bad of [{ agreed: false }, { phone: '' }, { type: 'SLS' }, { name: ' ' }, { website: 'javascript:alert(1)' }]) assert.equal((await apply(who, bad)).status, 400, JSON.stringify(bad));
+  for (const bad of [{ agreed: false }, { phone: '' }, { types: ['SLS'] }, { types: [] }, { name: ' ' }, { website: 'javascript:alert(1)' }]) assert.equal((await apply(who, bad)).status, 400, JSON.stringify(bad));
   assert.equal((await apply(who, { name: 'layerlab' })).status, 409, 'ใช้ชื่อซ้ำร้านที่เปิดแล้วไม่ได้');
   assert.equal((await apply(who, { verified: true, revision: 9 })).status, 204);
   const { id, revision } = (await mine()).body, moderate = (body: unknown, as: string | null = DEMO.admin) => t.call(as, 'POST', `/shops/${id}/moderate`, body);

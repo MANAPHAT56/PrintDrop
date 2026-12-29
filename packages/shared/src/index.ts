@@ -34,7 +34,14 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
 export const COUNTED_ORDER_STATUSES = ['PAID', 'REFUND_REQUESTED'] as const satisfies readonly OrderStatus[];
 
 export const CATEGORIES = ['ฟิกเกอร์', 'ของสะสม', 'ของตั้งโต๊ะ'] as const;
-export const SHOP_TYPES = ['Resin', 'FDM', 'Resin / FDM'] as const;
+export const PREMIUM_SHOP = 'ของพรีเมียม';
+/** ร้านหนึ่งเลือกได้หลายประเภท */
+export const SHOP_TYPES = ['Resin', 'FDM', PREMIUM_SHOP] as const;
+/** ต้องมีเครื่องพิมพ์ 3D จึงรับผลิตงานของดีไซเนอร์ได้ */
+export const canPrint = (types: string[]) => types.includes('Resin') || types.includes('FDM');
+/** ร้านที่ไม่ได้ลงประเภทนี้ใช้ระบบของพรีเมียมไม่ได้ */
+export const doesPremium = (types: string[]) => types.includes(PREMIUM_SHOP);
+export const SHOP_TYPE_LABEL: Record<(typeof SHOP_TYPES)[number], string> = { Resin: 'พิมพ์ 3D เรซิน (Resin)', FDM: 'พิมพ์ 3D เส้นพลาสติก (FDM)', [PREMIUM_SHOP]: 'ของพรีเมียม เช่น สกรีน ปัก เสื้อผ้า ของแจก' };
 export const SHARE_CHANNELS = ['copy', 'line', 'facebook', 'x', 'device', 'story'] as const;
 export const REPORT_REASONS = { SPAM: 'สแปม', COPYRIGHT: 'ละเมิดลิขสิทธิ์', IMPERSONATION: 'แอบอ้างตัวตน' } as const;
 
@@ -84,10 +91,22 @@ export const listDesignsQuery = z.object({
   page: z.coerce.number().int().min(1).max(1000).default(1),
 });
 export const MAX_IMAGES = 10, MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+/** ลิงก์และไฟล์ประกอบรายละเอียดของโพสต์ อย่างละไม่เกินเท่านี้ */
+export const MAX_ATTACHMENTS = 3;
+const unique = (v: string[]) => new Set(v).size === v.length;
+const postLink = z.string().trim().min(1).max(500).transform((v, ctx) => {
+  const link = websiteLink(v);
+  if (!link) { ctx.addIssue({ code: 'custom', message: 'ลิงก์ไม่ถูกต้อง' }); return z.NEVER; }
+  return link;
+});
 export const createDesignInput = z.object({
   name: text(60), description: text(500), category: z.enum(CATEGORIES),
   /** imageKey ที่เพิ่งอัปโหลด หรือ URL ภาพเดิมของโพสต์ตอนแก้ไข ภาพแรกคือภาพปก */
   images: z.array(z.string().min(1).max(200)).min(1).max(MAX_IMAGES).refine((v) => new Set(v).size === v.length, 'มีภาพซ้ำกัน'),
+  /** ไม่ส่งมา = ใช้ของเดิม */
+  links: z.array(postLink).max(MAX_ATTACHMENTS).refine(unique, 'มีลิงก์ซ้ำกัน').optional(),
+  /** id จากการอัปโหลดไฟล์แนบ */
+  files: z.array(id).max(MAX_ATTACHMENTS).refine(unique, 'มีไฟล์ซ้ำกัน').optional(),
   ownsRights: z.literal(true),
 });
 export const becomeDesignerInput = z.object({ bio: z.string().trim().max(300) });
@@ -156,15 +175,84 @@ export const shopProfileInput = z.object({
   phone: contact('เบอร์โทรไม่ถูกต้อง', (v) => (!v || (/^\+?[\d\s-]+$/.test(v) && /^\d{9,15}$/.test(v.replace(/\D/g, ''))) ? v : null)),
 });
 /** ใบสมัครเปิดร้าน ต้องมีช่องทางติดต่ออย่างน้อยหนึ่งช่องให้ทีมงานตรวจสอบ */
-export const shopApplicationInput = shopProfileInput.extend({ name: text(60), type: z.enum(SHOP_TYPES), agreed: z.literal(true) })
+const shopTypes = z.array(z.enum(SHOP_TYPES)).min(1, 'เลือกประเภทร้านอย่างน้อยหนึ่งแบบ').max(SHOP_TYPES.length).transform((v): string[] => SHOP_TYPES.filter((t) => v.includes(t)));
+export const shopTypesInput = z.object({ types: shopTypes });
+export const shopApplicationInput = shopProfileInput.extend({ name: text(60), types: shopTypes, agreed: z.literal(true) })
   .refine((v) => v.facebook || v.instagram || v.line || v.website || v.phone, 'ใส่ช่องทางติดต่ออย่างน้อยหนึ่งช่อง');
 export const moderateShopInput = z.discriminatedUnion('approve', [
   z.object({ approve: z.literal(true), revision: z.number().int().min(0) }),
   z.object({ approve: z.literal(false), revision: z.number().int().min(0), reason: text(300) }),
 ]);
 
+// ของพรีเมียม: ลูกค้าขอใบเสนอราคาตามแบบฟอร์มของร้าน แล้วตกลงและจ่ายกับร้านเอง
+export const PREMIUM_TECHNIQUES = ['พิมพ์ 3D', 'สกรีน', 'ปัก', 'เลเซอร์', 'พิมพ์ UV', 'อื่น ๆ'] as const;
+export const PREMIUM_CATEGORIES = ['เสื้อผ้า', 'แก้วและขวดน้ำ', 'กระเป๋า', 'เครื่องเขียน', 'พวงกุญแจ', 'ของตั้งโต๊ะ', 'อื่น ๆ'] as const;
+export const premiumPostInput = createDesignInput.pick({ description: true, images: true, links: true, files: true, ownsRights: true }).extend({ title: text(60), category: z.enum(PREMIUM_CATEGORIES), technique: z.enum(PREMIUM_TECHNIQUES) });
+export const listPremiumQuery = z.object({ category: z.enum(PREMIUM_CATEGORIES).optional(), technique: z.enum(PREMIUM_TECHNIQUES).optional(), page: z.coerce.number().int().min(1).max(1000).default(1) });
+
+export const FIELD_TYPES = { TEXT: 'ข้อความสั้น', LONGTEXT: 'ข้อความยาว', NUMBER: 'ตัวเลข', DATE: 'วันที่', CHOICE: 'ตัวเลือก', FILE: 'ไฟล์แนบ' } as const;
+export type FieldType = keyof typeof FIELD_TYPES;
+export const MAX_FIELDS = 10, MAX_OPTIONS = 10, MAX_QUANTITY = 1_000_000;
+/** ร้านห้ามใช้แบบฟอร์มเก็บข้อมูลยืนยันตัวตนหรือข้อมูลการเงิน */
+const SENSITIVE = /รหัสผ่าน|รหัสลับ|บัตรประชาชน|บัตร\s*ปชช|เลขบัตร|บัตรเครดิต|บัตรเดบิต|พาสปอร์ต|หนังสือเดินทาง|เลขบัญชี|เลขที่บัญชี|password|passport|credit\s*card|\b(cvv|cvc|otp|pin)\b/i;
+const fieldInput = z.object({ id: z.string().regex(/^[a-z0-9]{1,20}$/), label: text(60), type: z.enum(Object.keys(FIELD_TYPES) as [FieldType, ...FieldType[]]), required: z.boolean(), options: z.array(text(60)).max(MAX_OPTIONS) })
+  .superRefine((f, ctx) => {
+    if (SENSITIVE.test([f.label, ...f.options].join(' '))) ctx.addIssue({ code: 'custom', message: `ช่อง "${f.label}" ขอข้อมูลส่วนตัวหรือการเงินไม่ได้` });
+    if (f.type === 'CHOICE' ? f.options.length < 2 || new Set(f.options).size !== f.options.length : f.options.length) ctx.addIssue({ code: 'custom', message: `ช่อง "${f.label}" ต้องมีตัวเลือก 2 ถึง ${MAX_OPTIONS} รายการที่ไม่ซ้ำกัน` });
+  });
+export type PremiumField = z.output<typeof fieldInput>;
+export const premiumTemplateInput = z.object({
+  open: z.boolean(), note: z.string().trim().max(500), minQuantity: z.number().int().min(1).max(MAX_QUANTITY),
+  fields: z.array(fieldInput).max(MAX_FIELDS).refine((v) => new Set(v.map((f) => f.id)).size === v.length, 'มีช่องซ้ำกัน'),
+});
+export type PremiumTemplateInput = z.output<typeof premiumTemplateInput>;
+/** ใช้เมื่อร้านยังไม่เคยตั้งแบบฟอร์ม */
+export const DEFAULT_TEMPLATE: PremiumTemplateInput = { open: false, note: '', minQuantity: 1, fields: [
+  { id: 'detail', label: 'รายละเอียดงาน', type: 'LONGTEXT', required: true, options: [] }, { id: 'date', label: 'วันที่ต้องใช้ของ', type: 'DATE', required: true, options: [] }, { id: 'logo', label: 'ไฟล์โลโก้', type: 'FILE', required: false, options: [] },
+] };
+export const premiumRequestInput = z.object({
+  shopId: id, postId: id.optional(), templateRevision: z.number().int().min(0), quantity: z.number().int().min(1).max(MAX_QUANTITY), contact: z.string().trim().max(100),
+  answers: z.record(z.string().max(20), z.string().trim().max(1000)).refine((v) => Object.keys(v).length <= MAX_FIELDS),
+});
+/** คืนข้อความเมื่อคำตอบใช้ไม่ได้ ช่องไฟล์ต้องให้ API ตรวจเจ้าของไฟล์ต่อ */
+export function answerProblem(f: PremiumField, value: string): string | null {
+  if (!value) return f.required ? `กรอก "${f.label}"` : null;
+  const ok = f.type === 'TEXT' ? value.length <= 200 : f.type === 'NUMBER' ? /^-?\d{1,12}(\.\d{1,4})?$/.test(value) : f.type === 'DATE' ? z.iso.date().safeParse(value).success
+    : f.type === 'CHOICE' ? f.options.includes(value) : f.type === 'FILE' ? id.safeParse(value).success : true;
+  return ok ? null : `"${f.label}" ไม่ถูกต้อง`;
+}
+export const premiumQuoteInput = z.object({ totalSatang: z.number().int().positive().max(2_000_000_000), leadDays: z.number().int().positive().max(365), message: z.string().trim().max(500) });
+export const declineInput = z.object({ reason: text(300) });
+export const CONTACT_CHANNELS = ['facebook', 'instagram', 'line', 'website', 'phone'] as const;
+export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
+export const contactClickInput = z.object({ channel: z.enum(CONTACT_CHANNELS) });
+export const PREMIUM_STATUS_LABEL = { SENT: 'รอร้านตอบ', QUOTED: 'ได้ราคาแล้ว', DECLINED: 'ร้านไม่รับงาน', CANCELLED: 'ยกเลิกแล้ว' } as const;
+export type PremiumStatus = keyof typeof PREMIUM_STATUS_LABEL;
+
 // รูปแบบข้อมูลที่ API ส่งให้หน้าเว็บ
-export interface ShopSummary { id: string; name: string; type: string; material: string; leadDays: number; average: number; reviews: number; jobs: number; rankScore: number }
+export type ShopContacts = Pick<ShopProfile, ContactChannel>;
+/** เปิดที่ /attachments/:id */
+export interface AttachedFile { id: string; name: string }
+export interface PremiumPostView {
+  id: string; title: string; description: string; links: string[]; files: AttachedFile[]; category: string; technique: string; images: string[]; mine: boolean;
+  /** accepting คือร้านเปิดรับคำขอใบเสนอราคาอยู่ */
+  shop: { id: string; name: string; accepting: boolean; contacts: ShopContacts };
+  moderation: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REMOVED'; revision: number; rejection: string | null;
+}
+export interface PremiumShop {
+  shop: PremiumPostView['shop']; mine: boolean; posts: PremiumPostView[];
+  /** null คือร้านไม่ได้เปิดรับคำขอ เจ้าของร้านเห็นแบบฟอร์มของตัวเองเสมอ */
+  template: (PremiumTemplateInput & { revision: number }) | null;
+}
+export interface PremiumAnswer { label: string; type: FieldType; value: string; fileId?: string }
+export interface PremiumRequestSummary { id: string; number: number; status: PremiumStatus; createdAt: string; quantity: number; shop: string; buyer: string; post: string | null; totalSatang: number | null }
+export interface PremiumRequestView {
+  id: string; number: number; status: PremiumStatus; createdAt: string; quantity: number; contact: string; answers: PremiumAnswer[]; buyer: string; shop: PremiumPostView['shop']; post: { id: string; title: string } | null;
+  /** ผู้ที่เปิดดูเป็นร้านที่ได้รับคำขอ */
+  asShop: boolean; totalSatang: number | null; leadDays: number | null; reply: string | null; repliedAt: string | null;
+}
+export interface PremiumStats { id: string; name: string; requests: number; quoted: number; contacts: number }
+export interface ShopSummary { id: string; name: string; types: string[]; material: string; leadDays: number; average: number; reviews: number; jobs: number; rankScore: number }
 export type ShopProfile = z.output<typeof shopProfileInput>;
 /** รายการคำสั่งซื้อที่ทีมงานเห็น ไม่มีที่อยู่ผู้ซื้อ */
 export interface AdminOrders {
@@ -177,7 +265,7 @@ export interface ReportedItem {
   comment: { text: string; author: string; deleted: boolean } | null;
   reports: { id: string; reason: keyof typeof REPORT_REASONS; detail: string | null; reporter: string; createdAt: string }[];
 }
-export interface ShopApplication extends ShopProfile { id: string; name: string; type: string; rejection: string | null; revision: number; submittedAt: string }
+export interface ShopApplication extends ShopProfile { id: string; name: string; types: string[]; rejection: string | null; revision: number; submittedAt: string }
 export interface ShopDetail extends ShopSummary, Omit<ShopProfile, 'material' | 'leadDays'> { partners: Partner[]; reviewList: { id: string; score: number; text: string; author: string; design: string }[] }
 export interface CampaignView { id: string; priceSatang: number; goal: number; paid: number; closesAt: string; open: boolean; shop: { id: string; name: string }; leadDays: number;
   /** ผู้ที่เปิดดูเป็นร้านที่ผลิตงานนี้ จึงจองและรีวิวไม่ได้ */
@@ -195,7 +283,7 @@ export interface DesignCard {
   /** ผู้ที่เปิดดูเป็นเจ้าของผลงาน จึงจองและรีวิวไม่ได้ */
   mine: boolean;
   /** มีค่าเมื่อผู้ที่เปิดดูเป็นร้านผลิต และบอกเฉพาะข้อมูลของร้านนั้นเอง */
-  viewerShop: { verified: boolean; interested: boolean; quoted: boolean } | null;
+  viewerShop: { verified: boolean; /** false คือร้านที่รับเฉพาะของพรีเมียม */ prints: boolean; interested: boolean; quoted: boolean } | null;
   campaign: CampaignView | null;
 }
 /** คู่ร่วมงานที่ร้านยืนยันแล้ว covers คือภาพปกงานล่าสุดไม่เกิน 3 ภาพ */
@@ -213,7 +301,7 @@ export interface DesignerProfile {
 /** ดีไซเนอร์ที่ร้านเคยส่งมอบงานให้สำเร็จ */
 export interface ShopPartner { id: string; name: string; projects: number; confirmed: boolean }
 export interface CommentView { id: string; text: string; author: string; mine: boolean; createdAt: string }
-export interface DesignDetail extends DesignCard { commentList: CommentView[] }
+export interface DesignDetail extends DesignCard { links: string[]; files: AttachedFile[]; commentList: CommentView[] }
 export interface OrderView {
   id: string; number: number; status: OrderStatus; quantity: number; payMode: 'FULL' | 'DEPOSIT'; amountSatang: number; refundReason: string | null; refundRejection: string | null; reviewed: boolean; createdAt: string;
   design: { slug: string; name: string; imageUrl: string; status: DesignStatus }; campaign: { goal: number; paid: number };

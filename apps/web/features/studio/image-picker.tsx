@@ -9,7 +9,7 @@ const TYPES = ['image/png', 'image/jpeg', 'image/webp'], mini = 'rounded-full bg
 const start = (images: string[]): Item[] => images.map((src) => ({ id: src, value: src, src }));
 
 /** อัปโหลดทีละภาพทันทีที่เลือก เพราะรวมกันทั้งโพสต์จะใหญ่เกินกว่าส่งครั้งเดียว */
-export function ImagePicker({ initial = [] }: { initial?: string[] }) {
+export function ImagePicker({ initial = [], label = 'ภาพดีไซน์' }: { initial?: string[]; label?: string }) {
   const [items, setItems] = useState<Item[]>(() => start(initial)), [errors, setErrors] = useState<string[]>([]), input = useRef<HTMLInputElement>(null);
   const busy = items.some((x) => !x.value);
   useEffect(() => { input.current?.setCustomValidity(busy ? 'รอภาพอัปโหลดให้เสร็จก่อน' : ''); }, [busy]);
@@ -34,7 +34,7 @@ export function ImagePicker({ initial = [] }: { initial?: string[] }) {
 
   return (
     <div>
-      <label>ภาพดีไซน์ ({items.length}/{MAX_IMAGES})
+      <label>{label} ({items.length}/{MAX_IMAGES})
         <input ref={input} type="file" multiple accept={TYPES.join(',')} required={!items.length} disabled={items.length >= MAX_IMAGES && !busy} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void add(files); }} /></label>
       <p className="mt-1 text-sm text-gray">PNG, JPG หรือ WebP ภาพละไม่เกิน 5 MB เลือกพร้อมกันหลายภาพได้ ภาพแรกเป็นภาพปก</p>
       {items.length > 0 && <ol className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">{items.map((x, i) => <li key={x.id} className="grid gap-2">

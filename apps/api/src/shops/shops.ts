@@ -1,12 +1,13 @@
 import { Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
-import { canShowProductionInterest, type Me, moderateShopInput, type Partner, quoteInput, type ShopApplication, shopApplicationInput, type ShopDetail, type ShopPartner, type ShopProfile, shopProfileInput, type ShopSummary, weightedScore } from '@printdrop/shared';
+import { canPrint, canShowProductionInterest, doesPremium, type Me, moderateShopInput, type Partner, quoteInput, type ShopApplication, shopApplicationInput, type ShopDetail, type ShopPartner, type ShopProfile, shopProfileInput, type ShopSummary, shopTypesInput, weightedScore } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
 import { isUniqueViolation, PrismaService } from '../common/prisma.service.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 
 const profile = { description: true, material: true, leadDays: true, facebook: true, instagram: true, line: true, website: true, phone: true } as const;
-const application = { id: true, name: true, type: true, rejection: true, revision: true, submittedAt: true, ...profile } as const;
+const application = { id: true, name: true, types: true, rejection: true, revision: true, submittedAt: true, ...profile } as const;
+const NO_PRINTER = 'ร้านของพรีเมียมรับผลิตงานพิมพ์ 3D ของดีไซเนอร์ไม่ได้';
 
 @Injectable()
 export class ShopsService {
@@ -14,7 +15,7 @@ export class ShopsService {
   /** คะแนนมาจากงานที่ส่งมอบแล้วเท่านั้น หน้าเว็บเรียงต่อด้วย jobs, rankScore หรือ leadDays */
   list(id: string | null = null): Promise<ShopSummary[]> {
     return this.db.$queryRaw<Omit<ShopSummary, 'rankScore'>[]>`
-      SELECT s.id, s.name, s.type, s.material, s."leadDays", coalesce(avg(r."shopScore"), 0)::float8 AS average, count(r.id)::int AS reviews,
+      SELECT s.id, s.name, s.types, s.material, s."leadDays", coalesce(avg(r."shopScore"), 0)::float8 AS average, count(r.id)::int AS reviews,
         (SELECT count(*)::int FROM "Campaign" c2 JOIN "Design" d ON d.id = c2."designId" WHERE c2."shopId" = s.id AND d.status = 'COMPLETED') AS jobs
       FROM "Shop" s LEFT JOIN "Campaign" c ON c."shopId" = s.id LEFT JOIN "Order" o ON o."campaignId" = c.id LEFT JOIN "Review" r ON r."orderId" = o.id
       WHERE s.verified AND (${id}::uuid IS NULL OR s.id = ${id}::uuid) GROUP BY s.id ORDER BY jobs DESC, s.name`.then((rows) => rows.map((s) => ({ ...s, rankScore: weightedScore(s.average, s.reviews) })));
@@ -35,7 +36,7 @@ export class ShopsService {
     return { ...summary, ...info, partners, reviewList: reviews.map((r) => ({ id: r.id, score: r.shopScore, text: r.text, author: r.order.buyer.name, design: r.order.campaign.design.name })) };
   }
   async mine(user: Me) {
-    const shop = await this.db.shop.findUnique({ where: { ownerId: user.id }, select: { id: true, name: true, type: true, verified: true, ...profile } });
+    const shop = await this.db.shop.findUnique({ where: { ownerId: user.id }, select: { id: true, name: true, types: true, verified: true, ...profile } });
     if (!shop) throw new NotFoundException('บัญชีนี้ยังไม่มีร้าน');
     return shop;
   }
@@ -64,6 +65,20 @@ export class ShopsService {
       if (!owner.count) throw new ConflictException('บัญชีนี้เปลี่ยนเป็นบทบาทอื่นแล้ว เปิดร้านไม่ได้');
     });
   }
+  /** ถอนประเภทที่ยังมีงานค้างไม่ได้ ข้อมูลเดิมเก็บไว้และกลับมาใช้ได้เมื่อเพิ่มประเภทคืน */
+  async setTypes(id: string, types: string[]) {
+    await this.db.$transaction(async (tx) => {
+      const [shop] = await tx.$queryRaw<{ types: string[] }[]>`SELECT types FROM "Shop" WHERE id = ${id}::uuid AND verified FOR UPDATE`;
+      if (!shop) throw new NotFoundException('ไม่พบร้านนี้');
+      if (canPrint(shop.types) && !canPrint(types)) {
+        const busy = await tx.campaign.count({ where: { shopId: id, design: { status: { in: ['PREORDER', 'PRODUCTION', 'SHIPPING'] } } } }) + await tx.quote.count({ where: { shopId: id, design: { status: 'PLANNING', moderation: { not: 'REMOVED' } } } });
+        if (busy) throw new ConflictException('ร้านยังมีงานพิมพ์ 3D หรือใบเสนอราคาค้างอยู่ ถอนประเภทพิมพ์ 3D ไม่ได้');
+        await tx.productionInterest.deleteMany({ where: { shopId: id } });
+      }
+      if (doesPremium(shop.types) && !doesPremium(types) && await tx.premiumRequest.count({ where: { shopId: id, status: 'SENT' } })) throw new ConflictException('ร้านยังมีคำขอของพรีเมียมที่ไม่ได้ตอบ ถอนประเภทนี้ไม่ได้');
+      await tx.shop.update({ where: { id }, data: { types } });
+    });
+  }
   /** ดีไซเนอร์ที่ร้านส่งมอบงานให้สำเร็จแล้ว */
   partners(user: Me) {
     return this.db.$queryRaw<ShopPartner[]>`
@@ -82,6 +97,7 @@ export class ShopsService {
   async interest(designId: string, user: Me, on: boolean) {
     const shop = await this.db.shop.findUnique({ where: { ownerId: user.id } });
     if (!shop?.verified) throw new ForbiddenException('ร้านต้องผ่านการยืนยันก่อน');
+    if (on && !canPrint(shop.types)) throw new ForbiddenException(NO_PRINTER);
     if (!on) { await this.db.productionInterest.deleteMany({ where: { designId, shopId: shop.id } }); return; }
     const d = await this.db.design.findFirst({ where: { id: designId, moderation: 'APPROVED' }, select: { status: true } });
     if (!d) throw new NotFoundException('ไม่พบผลงานนี้');
@@ -91,6 +107,7 @@ export class ShopsService {
   async quote(designId: string, input: z.infer<typeof quoteInput>, user: Me) {
     const shop = await this.db.shop.findUnique({ where: { ownerId: user.id } });
     if (!shop?.verified) throw new ForbiddenException('ร้านต้องผ่านการยืนยันก่อนเสนอราคา');
+    if (!canPrint(shop.types)) throw new ForbiddenException(NO_PRINTER);
     if (!(await this.db.design.count({ where: { id: designId, moderation: 'APPROVED', status: 'PLANNING' } }))) throw new ConflictException('ผลงานนี้ไม่ได้อยู่ในขั้นหาร้านผลิต');
     try { return await this.db.quote.create({ data: { ...input, designId, shopId: shop.id }, select: { id: true } }); }
     catch (e) { if (isUniqueViolation(e)) throw new ConflictException('ร้านนี้เสนอราคาแล้ว'); throw e; }
@@ -111,6 +128,7 @@ export class ShopsController {
   @Get('shops/applications') @Auth('ADMIN') applications() { return this.shops.applications(); }
   @Get('shops/:id') detail(@Param('id', ParseUUIDPipe) id: string) { return this.shops.detail(id); }
   @Post('shops/:id/moderate') @HttpCode(204) @Auth('ADMIN') moderate(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(moderateShopInput)) b: z.infer<typeof moderateShopInput>) { return this.shops.moderate(id, b); }
+  @Put('shops/:id/types') @HttpCode(204) @Auth('ADMIN') setTypes(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(shopTypesInput)) b: z.infer<typeof shopTypesInput>) { return this.shops.setTypes(id, b.types); }
   @Put('designs/:id/production-interest') @HttpCode(204) @Auth('SHOP') want(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.shops.interest(id, user, true); }
   @Delete('designs/:id/production-interest') @HttpCode(204) @Auth('SHOP') unwant(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.shops.interest(id, user, false); }
   @Post('designs/:id/quotes') @Auth('SHOP') quote(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(quoteInput)) b: z.infer<typeof quoteInput>, @User() user: Me) { return this.shops.quote(id, b, user); }

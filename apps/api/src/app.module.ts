@@ -6,10 +6,13 @@ import { PrismaService } from './common/prisma.service.js';
 import { CONFIG, type Config } from './config.js';
 import { DesignsController } from './designs/designs.controller.js';
 import { DesignsService } from './designs/designs.service.js';
-import { FilesController, ImageStorage } from './files/files.js';
+import { Attachments, AttachmentsController } from './files/attachments.js';
+import { FilesController, ImageStorage, PrivateStorage } from './files/files.js';
 import { OrdersController, OrdersService } from './orders/orders.js';
 import { PaymentsController, PaymentsService } from './payments/payments.js';
 import { DisabledPaymentProvider, MockPaymentProvider, PAYMENT_PROVIDER } from './payments/provider.js';
+import { PremiumController } from './premium/premium.controller.js';
+import { PremiumService } from './premium/premium.service.js';
 import { ReportsController, ReportsService } from './reports/reports.js';
 import { ReviewsController, ReviewsService } from './reviews/reviews.js';
 import { ShopsController, ShopsService } from './shops/shops.js';
@@ -21,7 +24,7 @@ export class CoreModule {
 }
 @Module({ controllers: [AuthController], providers: [AuthService, { provide: APP_GUARD, useClass: AuthGuard }] })
 export class AuthModule {}
-@Module({ controllers: [FilesController], providers: [ImageStorage], exports: [ImageStorage] })
+@Module({ controllers: [FilesController, AttachmentsController], providers: [ImageStorage, PrivateStorage, Attachments], exports: [ImageStorage, Attachments] })
 export class FilesModule {}
 @Module({ imports: [FilesModule], controllers: [DesignsController], providers: [DesignsService], exports: [DesignsService] })
 export class DesignsModule {}
@@ -40,8 +43,10 @@ export class OrdersModule {}
 export class ReviewsModule {}
 @Module({ controllers: [ReportsController], providers: [ReportsService] })
 export class ReportsModule {}
+@Module({ imports: [FilesModule], controllers: [PremiumController], providers: [PremiumService] })
+export class PremiumModule {}
 
 @Module({})
 export class AppModule {
-  static with(config: Config): DynamicModule { return { module: AppModule, imports: [CoreModule.with(config), AuthModule, FilesModule, DesignsModule, ShopsModule, PaymentsModule, CampaignsModule, OrdersModule, ReviewsModule, ReportsModule] }; }
+  static with(config: Config): DynamicModule { return { module: AppModule, imports: [CoreModule.with(config), AuthModule, FilesModule, DesignsModule, ShopsModule, PaymentsModule, CampaignsModule, OrdersModule, ReviewsModule, ReportsModule, PremiumModule] }; }
 }

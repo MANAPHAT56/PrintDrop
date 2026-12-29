@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BadRequestException, Controller, Get, Header, Inject, Injectable, NotFoundException, Param, Post, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -33,12 +33,39 @@ export class ImageStorage {
   /** key ที่รูปแบบผิดถือว่าไม่มีไฟล์ */
   async exists(key: string) { return KEY.test(key) && access(this.path(key)).then(() => true, () => false); }
   async read(key: string) { try { return await readFile(this.path(key)); } catch { throw new NotFoundException(); } }
+  /** ภาพใหม่ต้องอัปโหลดแล้ว ภาพเดิมใช้ได้เฉพาะของโพสต์นี้ */
+  async resolve(images: string[], current: string[] = []) {
+    const urls = await Promise.all(images.map(async (v) => {
+      if (current.includes(v)) return v;
+      if (!(await this.exists(v))) throw new BadRequestException('ไม่พบภาพที่อัปโหลด');
+      return `/files/images/${v}`;
+    }));
+    if (new Set(urls).size !== urls.length) throw new BadRequestException('มีภาพซ้ำกัน');
+    return { imageUrl: urls[0]!, moreImages: urls.slice(1) };
+  }
+}
+
+/** ไฟล์ส่วนตัว อยู่คนละโฟลเดอร์กับภาพสาธารณะ ผู้เรียกต้องตรวจสิทธิ์ก่อนอ่านเสมอ */
+@Injectable()
+export class PrivateStorage {
+  constructor(@Inject(CONFIG) private readonly config: Config) {}
+  private get dir() { return join(this.config.uploadDir, 'private'); }
+  async save(data: Buffer) {
+    const type = data.toString('latin1', 0, 5) === '%PDF-' ? 'pdf' : detect(data);
+    if (!type) throw new BadRequestException('ใช้ไฟล์ PNG, JPG, WebP หรือ PDF');
+    const key = `${randomUUID()}.${type}`;
+    await mkdir(this.dir, { recursive: true });
+    await writeFile(join(this.dir, key), data, { flag: 'wx' });
+    return { key, type };
+  }
+  async read(key: string) { try { return await readFile(join(this.dir, key)); } catch { throw new NotFoundException(); } }
+  remove(key: string) { return rm(join(this.dir, key), { force: true }); }
 }
 
 @Controller('files/images')
 export class FilesController {
   constructor(private readonly images: ImageStorage) {}
-  @Post() @Auth('DESIGNER') @UseInterceptors(FileInterceptor('image', { limits: { fileSize: MAX_IMAGE_BYTES, files: 1 } }))
+  @Post() @Auth('DESIGNER', 'SHOP') @UseInterceptors(FileInterceptor('image', { limits: { fileSize: MAX_IMAGE_BYTES, files: 1 } }))
   async upload(@UploadedFile() file?: { buffer: Buffer }) {
     if (!file) throw new BadRequestException('ไม่พบไฟล์ภาพ');
     return { imageKey: await this.images.save(file.buffer) };

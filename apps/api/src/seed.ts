@@ -1,10 +1,10 @@
 // ข้อมูลตัวอย่างสำหรับเครื่องนักพัฒนา ตัวเลขทั้งหมดเป็นค่าสมมติ
 import { PrismaPg } from '@prisma/adapter-pg';
-import { type DesignStatus, orderAmount, type OrderStatus, type Role } from '@printdrop/shared';
+import { type DesignStatus, type FieldType, orderAmount, type OrderStatus, PREMIUM_SHOP, type PremiumField, type Role } from '@printdrop/shared';
 import { type Prisma, PrismaClient } from './generated/prisma/client.js';
 
 export const demoId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-export const DEMO = { ploy: demoId(1), mali: demoId(2), ton: demoId(3), nim: demoId(4), fah: demoId(5), layerlab: demoId(6), printhouse: demoId(7), admin: demoId(8) };
+export const DEMO = { ploy: demoId(1), mali: demoId(2), ton: demoId(3), nim: demoId(4), fah: demoId(5), layerlab: demoId(6), printhouse: demoId(7), admin: demoId(8), inkgift: demoId(9) };
 const buyer = (i: number) => demoId(100 + i), DAY = 86_400_000;
 
 const EXAMPLE = 'mock_seed_example_';
@@ -86,7 +86,28 @@ async function seedImages(db: PrismaClient) {
   for (const [slug, art] of [['cat-pilot', 'cat'], ['shelf-guard', 'monster']] as const) count += (await db.design.updateMany({ where: { slug, imageUrl: `/art/${art}.jpg` }, data: { moreImages: [2, 3].map((n) => `/art/${art}-${n}.jpg`) } })).count;
   return count > 0;
 }
-const seedExtras = async (db: PrismaClient) => { const orders = await seedOrderExamples(db), roles = await seedRoleOrders(db), dates = await seedOpenDates(db), images = await seedImages(db); return orders || roles || dates || images; };
+/** ร้านของพรีเมียมตัวอย่าง ร้านสกรีนไม่มีโพสต์เพราะยังไม่มีภาพงานสกรีนที่ใช้ได้ */
+async function seedPremium(db: PrismaClient) {
+  if (await db.premiumTemplate.count() || await db.user.count({ where: { id: DEMO.inkgift } })) return false;
+  const house = await db.shop.findUnique({ where: { ownerId: DEMO.printhouse } });
+  if (!house) return false;
+  const field = (id: string, label: string, type: FieldType, required = true, options: string[] = []): PremiumField => ({ id, label, type, required, options });
+  await db.$transaction(async (tx) => {
+    await tx.user.create({ data: { id: DEMO.inkgift, name: 'InkGift', role: 'SHOP' } });
+    if (!house.types.includes(PREMIUM_SHOP)) await tx.shop.update({ where: { id: house.id }, data: { types: { push: PREMIUM_SHOP } } });
+    const ink = await tx.shop.create({ data: { ownerId: DEMO.inkgift, name: 'InkGift', types: [PREMIUM_SHOP], material: 'เสื้อยืด / แก้ว / ถุงผ้า / ปากกา', leadDays: 14, description: 'รับสกรีนโลโก้ของแจกงานแต่งและงานอีเวนต์ (ข้อมูลตัวอย่าง)', website: 'https://example.com/', verified: true } });
+    await tx.premiumTemplate.createMany({ data: [
+      { shopId: ink.id, open: true, note: 'ส่งโลโก้เป็น PDF จะคมที่สุด (ข้อความตัวอย่าง)', minQuantity: 50, fields: [field('item', 'ของที่ต้องการ', 'CHOICE', true, ['เสื้อยืด', 'แก้วน้ำ', 'ถุงผ้า', 'ปากกา']), field('colors', 'จำนวนสีที่สกรีน', 'NUMBER'), field('date', 'วันที่ต้องใช้ของ', 'DATE'), field('logo', 'ไฟล์โลโก้', 'FILE', false), field('detail', 'รายละเอียดเพิ่มเติม', 'LONGTEXT', false)] },
+      { shopId: house.id, open: true, note: '', minQuantity: 20, fields: [field('event', 'ชื่องาน', 'TEXT'), field('size', 'ขนาดชิ้นงาน', 'CHOICE', true, ['ไม่เกิน 5 ซม.', '6-10 ซม.', 'มากกว่า 10 ซม.']), field('date', 'วันที่ต้องใช้ของ', 'DATE'), field('logo', 'ไฟล์โลโก้', 'FILE', false)] },
+    ] });
+    await tx.premiumPost.createMany({ data: [
+      { shopId: house.id, title: 'ฟักทองแจกงานฮาโลวีน', category: 'ของตั้งโต๊ะ', technique: 'พิมพ์ 3D', description: 'ของแจกพิมพ์ 3D เปลี่ยนสีและเพิ่มชื่องานได้ (ข้อมูลตัวอย่าง)', imageUrl: '/art/pumpkin.jpg', moderation: 'APPROVED' },
+      { shopId: house.id, title: 'มาสคอตบริษัท', category: 'ของตั้งโต๊ะ', technique: 'พิมพ์ 3D', description: 'พิมพ์มาสคอตตั้งโต๊ะเป็นของขวัญลูกค้า (ข้อมูลตัวอย่าง)', imageUrl: '/art/monster.jpg', moreImages: ['/art/monster-2.jpg', '/art/monster-3.jpg'], moderation: 'APPROVED' },
+    ] });
+  });
+  return true;
+}
+const seedExtras = async (db: PrismaClient) => { const orders = await seedOrderExamples(db), roles = await seedRoleOrders(db), dates = await seedOpenDates(db), images = await seedImages(db), premium = await seedPremium(db); return orders || roles || dates || images || premium; };
 
 export async function seed(databaseUrl: string) {
   const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
@@ -99,8 +120,8 @@ export async function seed(databaseUrl: string) {
       user(DEMO.layerlab, 'LayerLab', 'SHOP'), user(DEMO.printhouse, 'PrintHouse', 'SHOP'), user(DEMO.admin, 'ทีมงาน PrintDrop', 'ADMIN'),
       ...Array.from({ length: 60 }, (_, i) => user(buyer(i), `ผู้ซื้อตัวอย่าง ${i + 1}`, 'BUYER')),
     ] });
-    const lab = await db.shop.create({ data: { ownerId: DEMO.layerlab, name: 'LayerLab', type: 'Resin', material: 'เรซิน', leadDays: 30, description: 'รับพิมพ์ฟิกเกอร์เรซินรายละเอียดสูง ขัดและลงสีรองพื้นให้ (ข้อมูลตัวอย่าง)', verified: true } });
-    const house = await db.shop.create({ data: { ownerId: DEMO.printhouse, name: 'PrintHouse', type: 'FDM', material: 'PLA / PETG', leadDays: 21, description: 'พิมพ์ FDM งานชิ้นใหญ่และของตั้งโต๊ะ (ข้อมูลตัวอย่าง)', verified: true } });
+    const lab = await db.shop.create({ data: { ownerId: DEMO.layerlab, name: 'LayerLab', types: ['Resin'], material: 'เรซิน', leadDays: 30, description: 'รับพิมพ์ฟิกเกอร์เรซินรายละเอียดสูง ขัดและลงสีรองพื้นให้ (ข้อมูลตัวอย่าง)', verified: true } });
+    const house = await db.shop.create({ data: { ownerId: DEMO.printhouse, name: 'PrintHouse', types: ['FDM', PREMIUM_SHOP], material: 'PLA / PETG', leadDays: 21, description: 'พิมพ์ FDM งานชิ้นใหญ่และของตั้งโต๊ะ (ข้อมูลตัวอย่าง)', verified: true } });
     const items: Item[] = [
       ['cat-pilot', 'cat', 'นักบินแมวฟ้า', DEMO.mali, 'ฟิกเกอร์', 'PREORDER', 58, 30, 3, [890, 50, 41, 12, lab]],
       ['frog-desk', 'frog', 'กบฟ้าบนโต๊ะ', DEMO.nim, 'ของตั้งโต๊ะ', 'VALIDATION', 44, 21, 2],

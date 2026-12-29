@@ -35,7 +35,7 @@
 - Turnstile: สมัครสมาชิก login รายงาน และฟอร์มติดต่อ
 
 ## โมดูล NestJS
-auth, designs, shops, campaigns, orders, payments, reviews, files
+auth, designs, shops, campaigns, orders, payments, reviews, files, reports, premium
 (users อยู่ใน auth และโปรไฟล์อยู่ใน designs ส่วน quotes อยู่ใน shops)
 
 ## ชำระเงินจำลอง
@@ -106,6 +106,16 @@ auth, designs, shops, campaigns, orders, payments, reviews, files
 - `GET /shops/mine/partners` และ `PUT`/`DELETE /shops/mine/partners/:designerId` เฉพาะร้านที่ส่งมอบงานให้ดีไซเนอร์คนนั้นสำเร็จแล้ว
 - `GET /designers/:id/partners/:shopId` แกลเลอรี่งานที่ส่งมอบแล้วของคู่นั้น ตอบ 404 ถ้าร้านยังไม่ยืนยัน
 - `PartnershipEvent` เพิ่มแถวใหม่ทุกครั้งที่สถานะเปลี่ยน แถวล่าสุดคือสถานะปัจจุบัน
+
+## ของพรีเมียม
+- โมดูล `premium` แยกจาก `Design` และ `Order` ไม่มีการรับเงิน `PremiumRequest` ไม่ใช่คำสั่งซื้อและไม่นับเป็นยอดจอง
+- `/premium/posts` ผลงานของร้าน แก้แล้วกลับเป็น PENDING ทีมงานส่ง `revision` ที่เห็น และซ่อนโพสต์ที่อนุมัติแล้วได้พร้อมเหตุผล
+- `PUT /premium/template` แบบฟอร์มของร้าน ชนิดช่องอยู่ใน `FIELD_TYPES` และกฎอยู่ใน `premiumTemplateInput` ของ `packages/shared` คำขอต้องส่ง `templateRevision` ที่ลูกค้าเห็น
+- คำขอเก็บสำเนาคำถามและคำตอบ เปิดได้เฉพาะลูกค้ากับร้านนั้น ทีมงานเปิดไม่ได้ ค้างรอตอบได้ 3 รายการต่อร้านต่อคน
+- ไฟล์แนบ (`PrivateFile`) เก็บใน `UPLOAD_DIR/private` อัปโหลดที่ `POST /attachments` เปิดผ่าน `GET /attachments/:id` ซึ่งตรวจสิทธิ์ทุกครั้งและบังคับดาวน์โหลด ห้ามย้ายไปเส้นทาง `/files/images` ไฟล์คำขอเปิดได้เฉพาะลูกค้ากับร้านนั้น ไฟล์โพสต์เปิดได้ทุกคนเมื่อโพสต์ผ่านการตรวจ ก่อนนั้นเฉพาะเจ้าของกับทีมงาน รับเฉพาะ PDF และภาพ ไฟล์ที่ไม่ได้ส่งลบเมื่อเจ้าของอัปโหลดครั้งถัดไปหลัง 1 วัน
+- `ShopContactClick` นับจำนวนการกดติดต่อ ไม่เก็บตัวผู้กด
+- `Shop.types` มีได้หลายค่าจาก `SHOP_TYPES` ใช้ `canPrint` และ `doesPremium` ตรวจสิทธิ์ทั้งใน API และหน้าเว็บ ทีมงานแก้ที่ `PUT /shops/:id/types` ถอนประเภทที่มีงานค้างไม่ได้
+- โพสต์มี `links` และ `files` ใน `createDesignInput` และ `premiumPostInput` ถ้าไม่ส่งตอนแก้ไขคือใช้ของเดิม
 
 ## โครงสร้างโค้ด
 - `apps/web` (Next.js): `app/` route, `features/<domain>/`, `components/ui/`, `styles/tokens.css`
