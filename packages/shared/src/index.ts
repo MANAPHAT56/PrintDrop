@@ -154,7 +154,9 @@ export interface ShopApplication extends ShopProfile { id: string; name: string;
 export interface ShopDetail extends ShopSummary, Omit<ShopProfile, 'material' | 'leadDays'> { reviewList: { id: string; score: number; text: string; author: string; design: string }[] }
 export interface CampaignView { id: string; priceSatang: number; goal: number; paid: number; closesAt: string; open: boolean; shop: { id: string; name: string }; leadDays: number;
   /** ผู้ที่เปิดดูเป็นร้านที่ผลิตงานนี้ จึงจองและรีวิวไม่ได้ */
-  producing: boolean }
+  producing: boolean;
+  /** คนดูเป็นทีมงาน จึงจองไม่ได้ */
+  staff: boolean }
 export interface DesignCard {
   id: string; slug: string; name: string; description: string; category: string; imageUrl: string; status: DesignStatus;
   designer: { id: string; name: string; rank: Rank };

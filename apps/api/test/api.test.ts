@@ -443,3 +443,10 @@ test('คำสั่งซื้อตัวอย่าง: ดีไซเน
   const lamp = orders.filter((o) => o.campaign.design.slug === 'pumpkin-lamp');
   assert.deepEqual([lamp.length, lamp.filter((o) => o.trackingNumber).length], [12, 7]);
 });
+
+test('บัญชีทีมงานจองสินค้าไม่ได้', async () => {
+  const seen = async (as: string | null) => (await t.call(as, 'GET', '/designs/cat-pilot')).body.campaign, c = await seen(DEMO.admin);
+  assert.deepEqual([c.staff, (await seen(DEMO.ploy)).staff, (await seen(null)).staff], [true, false, false]);
+  const r = await order(DEMO.admin, c.id); assert.equal(r.status, 403); assert.match(r.body.message, /ทีมงาน/);
+  assert.equal(await t.db.order.count({ where: { buyerId: DEMO.admin } }), 0);
+});

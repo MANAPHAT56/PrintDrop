@@ -50,7 +50,7 @@ export class DesignsService {
       campaign: r.campaign && {
         id: r.campaign.id, priceSatang: r.campaign.priceSatang, goal: r.campaign.goal, paid: paid.get(r.campaign.id) ?? 0, closesAt: r.campaign.closesAt.toISOString(),
         open: r.status === 'PREORDER' && !r.campaign.closedAt && r.campaign.closesAt > new Date(), shop: { id: r.campaign.shop.id, name: r.campaign.shop.name }, leadDays: r.campaign.quote.leadDays,
-        producing: r.campaign.shop.ownerId === user?.id,
+        producing: r.campaign.shop.ownerId === user?.id, staff: user?.role === 'ADMIN',
       },
     }));
   }

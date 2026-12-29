@@ -16,6 +16,7 @@ export async function AdminStudio() {
   const [pending, open, refunds, shops, reports, orders] = await Promise.all([api<Pending[]>('/designs/pending'), api<{ items: DesignCard[] }>('/designs?status=PREORDER'), api<Refund[]>('/orders/refund-requests'), api<Applicant[]>('/shops/applications'), api<ReportedItem[]>('/reports'), api<AdminOrders>('/orders/all')]);
   return (
     <>
+      <Link className="btn-alt mt-4" href="/studio/orders">คำสั่งซื้อทั้งหมด ({orders.total})</Link>
       <Panel title={`ผลงานรอตรวจ (${pending.length})`}>{pending.map((d) => <div key={d.id} className="flex flex-wrap items-center gap-4 border-b border-line py-3"><img src={d.imageUrl} alt={d.name} className="w-28 rounded-field bg-line" /><p className="min-w-48 flex-1 wrap-anywhere"><b>{d.name}</b> โดย {d.designer.name}<br /><small className="text-gray">{d.description}</small></p><ActionForm action={moderate} className="" fields={{ id: d.id, revision: String(d.revision), approve: '1' }} submit="อนุมัติขึ้นฟีด" /><ActionForm action={moderate} className="" fields={{ id: d.id, revision: String(d.revision), approve: '0' }} tone="btn-bad" submit="ไม่อนุมัติ" /></div>)}{!pending.length && <p className="text-gray">ไม่มีผลงานรอตรวจ</p>}</Panel>
       <Reports items={reports} />
       <Panel title={`ร้านรอตรวจ (${shops.length})`}>{shops.map((s) => <div key={s.id} className="grid gap-3 border-b border-line py-4 wrap-anywhere">

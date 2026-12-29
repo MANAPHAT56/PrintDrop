@@ -37,6 +37,8 @@ export class OrdersService {
 
   /** ราคาคำนวณจากฐานข้อมูล ไม่รับยอดจากหน้าเว็บ */
   async create(input: z.infer<typeof createOrderInput>, user: Me) {
+    // ทีมงานปิดแคมเปญและอนุมัติคืนเงินได้ จึงห้ามมียอดจองของตัวเอง
+    if (user.role === 'ADMIN') throw new ForbiddenException('บัญชีทีมงานจองสินค้าไม่ได้');
     const order = await this.db.$transaction(async (tx) => {
       await lockCampaign(tx, input.campaignId);
       const c = await tx.campaign.findUnique({ where: { id: input.campaignId }, include: { design: true, shop: { select: { ownerId: true } } } });
