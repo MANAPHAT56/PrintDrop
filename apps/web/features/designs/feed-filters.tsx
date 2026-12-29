@@ -8,7 +8,7 @@ const SORTS = { trending: 'กำลังมาแรง', latest: 'ล่า�
 type Stage = [status: string, label: string];
 const ALL: Stage = ['', 'ทั้งหมด'], OPEN: Stage = ['PREORDER', 'เปิดจอง'], SOON: Stage = ['VALIDATION,PLANNING', 'รอเปิดจอง'];
 /** มีเฉพาะขั้นที่คนดูยังทำอะไรต่อได้ งานที่ปิดจองแล้วผู้ซื้อติดตามในคำสั่งซื้อของฉัน ร้านหางานผลิตก่อน */
-const VIEWER = [ALL, OPEN, SOON], SHOP: Stage[] = [ALL, ['PLANNING', 'หาร้านผลิต'], ['VALIDATION', 'โพสต์ใหม่'], OPEN];
+const VIEWER = [ALL, OPEN, SOON], SHOP: Stage[] = [ALL, ['PLANNING', 'หาร้านผลิต'], OPEN];
 type Filters = { category: string; status: string; sort: string };
 
 /** เปลี่ยนตัวเลือกแล้วฟีดอัปเดตทันที ปุ่มแสดงผลมีเฉพาะเมื่อเบราว์เซอร์ปิด JavaScript */

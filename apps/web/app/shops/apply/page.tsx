@@ -7,6 +7,7 @@ import { ShopFields } from '@/features/shops/shop-fields';
 import { TypeFields } from '@/features/shops/type-fields';
 import { applyShop } from '@/lib/actions';
 import { api, orNull, requireMe } from '@/lib/api';
+import { premiumOn } from '@/lib/premium';
 import { thaiDate } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'เปิดร้านกับเรา' };
@@ -18,8 +19,8 @@ export default async function ApplyShop() {
   return (
     <section className="panel mt-4">
       <h1 className="mb-2">เปิดร้านกับเรา</h1>
-      <p>รับงานพิมพ์ 3D ที่มียอดจองจ่ายแล้ว หรือรับคำขอทำของพรีเมียม มีหน้าร้านของตัวเอง</p>
-      <ul className="my-4 list-disc pl-6 text-gray"><li>ทีมงานตรวจร้านก่อนเปิด ระหว่างนี้คุณยังซื้อของได้ตามปกติ</li><li>อนุมัติแล้วบัญชีนี้จะเปลี่ยนเป็นบัญชีร้าน กดสนใจซื้อและโพสต์ผลงานไม่ได้ แต่ยังสั่งจองของร้านอื่นได้</li><li>ร้านที่เลือกพิมพ์ 3D รับผลิตงานของดีไซเนอร์ได้ ส่วนร้านที่เลือกของพรีเมียมลงผลงานและรับคำขอใบเสนอราคาได้</li><li>ชื่อร้านและประเภทร้านแก้เองไม่ได้หลังอนุมัติ ให้ทีมงานแก้ให้</li></ul>
+      <p>รับผลิตงานพิมพ์ 3D หรือเสื้อผ้าที่มียอดจองจ่ายแล้ว{premiumOn && ' หรือรับคำขอทำของพรีเมียม'} มีหน้าร้านของตัวเอง</p>
+      <ul className="my-4 list-disc pl-6 text-gray"><li>ทีมงานตรวจร้านก่อนเปิด ระหว่างนี้คุณยังซื้อของได้ตามปกติ</li><li>อนุมัติแล้วบัญชีนี้จะเปลี่ยนเป็นบัญชีร้าน กดสนใจซื้อและโพสต์ผลงานไม่ได้ แต่ยังสั่งจองของร้านอื่นได้</li><li>ร้านรับผลิตงานของดีไซเนอร์ได้ตามประเภทที่เลือก{premiumOn && ' ส่วนร้านที่เลือกของพรีเมียมลงผลงานและรับคำขอใบเสนอราคาได้'}</li><li>ชื่อร้านและประเภทร้านแก้เองไม่ได้หลังอนุมัติ ให้ทีมงานแก้ให้</li></ul>
       {a && <div className="mb-5 rounded-field bg-white p-4 wrap-anywhere" role="status">{a.rejection ? <><Badge tone="bad">ไม่ผ่านการตรวจ</Badge><p className="mt-2"><b>เหตุผล:</b> {a.rejection}</p><p className="text-sm text-gray">แก้ข้อมูลแล้วส่งใหม่ได้</p></> : <><Badge tone="warn">รอทีมงานตรวจ</Badge><p className="mt-2 text-sm text-gray">ส่งเมื่อ {thaiDate(a.submittedAt)} ถ้าแก้ข้อมูล ให้ส่งใบสมัครใหม่อีกครั้ง</p></>}</div>}
       <ActionForm action={applyShop} submit={a ? 'ส่งใบสมัครใหม่' : 'ส่งใบสมัคร'}>
         <label>ชื่อร้าน<input name="name" required maxLength={60} defaultValue={a?.name} /></label>

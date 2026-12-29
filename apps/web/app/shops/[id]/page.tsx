@@ -7,6 +7,7 @@ import { Badge, Panel } from '@/components/ui';
 import { PartnerList } from '@/features/designs/partner-list';
 import { ContactLinks } from '@/features/premium/contact-links';
 import { PremiumCard } from '@/features/premium/premium-card';
+import { premiumOn } from '@/lib/premium';
 import { ShopScore } from '@/features/shops/shop-score';
 import { typeText } from '@/features/shops/type-fields';
 import { api, getMe, orNull } from '@/lib/api';
@@ -17,7 +18,7 @@ export async function generateMetadata({ params }: PageProps<'/shops/[id]'>): Pr
 /** หน้าสาธารณะ ทุกคนเห็นข้อมูลเดียวกัน เจ้าของร้านมีปุ่มแก้ไขเพิ่ม */
 export default async function ShopPage({ params }: PageProps<'/shops/[id]'>) {
   const s = await load((await params).id); if (!s) notFound();
-  const premium = await orNull(api<PremiumShop>(`/premium/shops/${s.id}`));
+  const premium = premiumOn ? await orNull(api<PremiumShop>(`/premium/shops/${s.id}`)) : null;
   const role = (await getMe())?.role, staff = role === 'ADMIN', mine = role === 'SHOP' && (await orNull(api<{ id: string }>('/shops/mine')))?.id === s.id;
   return (
     <>
@@ -32,7 +33,7 @@ export default async function ShopPage({ params }: PageProps<'/shops/[id]'>) {
       {premium && (premium.posts.length > 0 || premium.template?.open) && <Panel title="ของพรีเมียม">{premium.posts.length > 0 && <ul className="grid-cards mb-5">{premium.posts.slice(0, 6).map((x) => <li key={x.id}><PremiumCard p={x} staff={staff} /></li>)}</ul>}{!mine && !staff && premium.template?.open && <Link className={premium.posts.length ? 'btn-alt' : 'btn'} href={`/premium/request/${s.id}`}>{premium.posts.length ? 'ขอราคางานแบบอื่น' : 'ขอใบเสนอราคา'}</Link>}</Panel>}
       <div id="contact"><Panel title="ช่องทางติดต่อ">
         <ContactLinks shopId={s.id} contacts={s} />
-        <p className="mt-4 text-sm text-gray">การจองผลงานของดีไซเนอร์ต้องจ่ายใน PrintDrop เท่านั้น ส่วนของพรีเมียมตกลงและจ่ายกับร้านเอง เงินที่โอนตรงให้ร้านไม่อยู่ในระบบคืนเงิน</p>
+        <p className="mt-4 text-sm text-gray">การจองผลงานของดีไซเนอร์ต้องจ่ายใน PrintDrop เท่านั้น{premiumOn && ' ส่วนของพรีเมียมตกลงและจ่ายกับร้านเอง'} เงินที่โอนตรงให้ร้านไม่อยู่ในระบบคืนเงิน</p>
       </Panel></div>
       <Panel title={`รีวิวร้าน (${s.reviews})`}>{s.reviewList.length ? <ul className="divide-y divide-line">{s.reviewList.map((r) => <li key={r.id} className="py-3 wrap-anywhere"><b>{r.author}</b> <span className="text-accent" aria-hidden>★</span> {r.score}/5 <span className="text-sm text-gray">{r.design}</span><br />{r.text}</li>)}</ul> : <p className="text-gray">รีวิวจะขึ้นหลังส่งมอบงานแล้ว</p>}</Panel>
     </>

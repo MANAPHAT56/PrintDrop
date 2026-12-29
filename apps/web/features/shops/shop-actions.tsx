@@ -8,7 +8,7 @@ const tone = 'btn border-ink bg-ink text-white';
 /** ปุ่มก่อนเปิดจองที่บัญชีร้านเห็นแทน "สนใจซื้อ" */
 export function ShopAction({ d, shop, next, className = '' }: { d: DesignCard; shop: Viewer; next: string; className?: string }) {
   const href = `/designs/${d.slug}`;
-  if (!shop.verified || !shop.prints) return <Link className={`btn-alt ${className}`} href={href}>ดูผลงาน</Link>;
+  if (!shop.verified || !shop.makes) return <Link className={`btn-alt ${className}`} href={href}>ดูผลงาน</Link>;
   if (canShowProductionInterest(d.status)) return <ActionForm action={toggleProduction} className="" fields={{ id: d.id, on: shop.interested ? '1' : '0', next }} pressed={shop.interested} tone={`${shop.interested ? 'btn border-ok bg-ok text-white' : tone} ${className}`} submit={shop.interested ? '✓ สนใจผลิต' : 'สนใจผลิต'} />;
   return shop.quoted ? <Link className={`btn-alt ${className}`} href={href}>✓ เสนอราคาแล้ว</Link> : <Link className={`${tone} ${className}`} href={`${href}#quote`}>เสนอราคา</Link>;
 }

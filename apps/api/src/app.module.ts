@@ -48,5 +48,5 @@ export class PremiumModule {}
 
 @Module({})
 export class AppModule {
-  static with(config: Config): DynamicModule { return { module: AppModule, imports: [CoreModule.with(config), AuthModule, FilesModule, DesignsModule, ShopsModule, PaymentsModule, CampaignsModule, OrdersModule, ReviewsModule, ReportsModule, PremiumModule] }; }
+  static with(config: Config): DynamicModule { return { module: AppModule, imports: [CoreModule.with(config), AuthModule, FilesModule, DesignsModule, ShopsModule, PaymentsModule, CampaignsModule, OrdersModule, ReviewsModule, ReportsModule, ...(config.premium ? [PremiumModule] : [])] }; }
 }

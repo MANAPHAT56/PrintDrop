@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { canPrint, canShowInterest, COUNTED_ORDER_STATUSES, DESIGNER_NEXT, EDITABLE_STATUSES, isBeforePreorder, type createDesignInput, type DesignCard, type DesignDetail, type DesignerProfile, earnedTrophies, type listDesignsQuery, type Me, type moderateInput, type openDateInput, type PartnerWork, rankOf, type Trophy, TROPHY_KEYS, type TrophyStats, type updateDesignInput } from '@printdrop/shared';
+import { canMake, canShowInterest, COUNTED_ORDER_STATUSES, DESIGNER_NEXT, EDITABLE_STATUSES, isBeforePreorder, type createDesignInput, type DesignCard, type DesignDetail, type DesignerProfile, earnedTrophies, type listDesignsQuery, type Me, type moderateInput, type openDateInput, type PartnerWork, rankOf, type Trophy, TROPHY_KEYS, type TrophyStats, type updateDesignInput } from '@printdrop/shared';
 import type { z } from 'zod';
 import { PrismaService } from '../common/prisma.service.js';
 import { Attachments, fileList } from '../files/attachments.js';
@@ -48,7 +48,7 @@ export class DesignsService {
       opensAt: isBeforePreorder(r.status) && r.expectedOpenAt && +r.expectedOpenAt + DAY > Date.now() ? r.expectedOpenAt.toISOString() : null,
       likes: r._count.likes, interests: r._count.interests, shares: r._count.shares, comments: r._count.comments,
       liked: likedIds.has(r.id), interested: interestedIds.has(r.id), following: followingIds.has(r.designerId), mine: r.designerId === user?.id,
-      viewerShop: shop && { verified: shop.verified, prints: canPrint(shop.types), interested: shop.interests.some((x) => x.designId === r.id), quoted: shop.quotes.some((x) => x.designId === r.id) },
+      viewerShop: shop && { verified: shop.verified, makes: canMake(shop.types, r.category), interested: shop.interests.some((x) => x.designId === r.id), quoted: shop.quotes.some((x) => x.designId === r.id) },
       campaign: r.campaign && {
         id: r.campaign.id, priceSatang: r.campaign.priceSatang, goal: r.campaign.goal, paid: paid.get(r.campaign.id) ?? 0, closesAt: r.campaign.closesAt.toISOString(),
         open: r.status === 'PREORDER' && !r.campaign.closedAt && r.campaign.closesAt > new Date(), shop: { id: r.campaign.shop.id, name: r.campaign.shop.name }, leadDays: r.campaign.quote.leadDays,
@@ -168,6 +168,9 @@ export class DesignsService {
         data: { name: input.name, description: input.description, category: input.category, links: input.links, ...images, moderation: 'PENDING', hiddenReason: null, revision: { increment: 1 } },
       });
       if (!count) throw new ConflictException('แก้ไขไม่ได้หลังมีร้านเสนอราคาหรือเปิดจองแล้ว');
+      // เปลี่ยนหมวดแล้วร้านที่ผลิตหมวดใหม่ไม่ได้ต้องไม่ค้างในรายชื่อร้านที่สนใจ
+      const wanting = await tx.productionInterest.findMany({ where: { designId: id }, select: { shopId: true, shop: { select: { types: true } } } });
+      await tx.productionInterest.deleteMany({ where: { designId: id, shopId: { in: wanting.filter((w) => !canMake(w.shop.types, input.category)).map((w) => w.shopId) } } });
       return input.files ? this.files.attach(tx, input.files, { designId: id }, user) : [];
     }));
   }

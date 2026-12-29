@@ -12,6 +12,7 @@ x-app: &app
     ENABLE_DEV_AUTH: "true"
     DEV_JWT_SECRET: local-development-only-secret-change-me
     ENABLE_MOCK_PAYMENTS: "true"
+    ENABLE_PREMIUM: ${ENABLE_PREMIUM:-false}
 
 services:
   db:
@@ -64,6 +65,7 @@ services:
     command: [npx, --no-install, next, dev, -p, "3100"]
     environment:
       API_URL: http://api:4000
+      ENABLE_PREMIUM: ${ENABLE_PREMIUM:-false}
     ports: ["127.0.0.1:${WEB_PORT:-3200}:3100"]
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:3100/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]

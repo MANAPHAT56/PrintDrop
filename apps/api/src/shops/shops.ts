@@ -1,17 +1,18 @@
-import { Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
-import { canPrint, canShowProductionInterest, doesPremium, type Me, moderateShopInput, type Partner, quoteInput, type ShopApplication, shopApplicationInput, type ShopDetail, type ShopPartner, type ShopProfile, shopProfileInput, type ShopSummary, shopTypesInput, weightedScore } from '@printdrop/shared';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import { canMake, canShowProductionInterest, CATEGORIES, doesPremium, type Me, moderateShopInput, type Partner, PREMIUM_SHOP, quoteInput, type ShopApplication, shopApplicationInput, type ShopDetail, type ShopPartner, type ShopProfile, shopProfileInput, type ShopSummary, shopTypesInput, weightedScore } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
 import { isUniqueViolation, PrismaService } from '../common/prisma.service.js';
 import { ZodPipe } from '../common/zod.pipe.js';
+import { CONFIG, type Config } from '../config.js';
 
 const profile = { description: true, material: true, leadDays: true, facebook: true, instagram: true, line: true, website: true, phone: true } as const;
 const application = { id: true, name: true, types: true, rejection: true, revision: true, submittedAt: true, ...profile } as const;
-const NO_PRINTER = 'ร้านของพรีเมียมรับผลิตงานพิมพ์ 3D ของดีไซเนอร์ไม่ได้';
+const WRONG_TYPE = 'ประเภทร้านของคุณรับผลิตหมวดนี้ไม่ได้';
 
 @Injectable()
 export class ShopsService {
-  constructor(private readonly db: PrismaService) {}
+  constructor(private readonly db: PrismaService, @Inject(CONFIG) private readonly config: Config) {}
   /** คะแนนมาจากงานที่ส่งมอบแล้วเท่านั้น หน้าเว็บเรียงต่อด้วย jobs, rankScore หรือ leadDays */
   list(id: string | null = null): Promise<ShopSummary[]> {
     return this.db.$queryRaw<Omit<ShopSummary, 'rankScore'>[]>`
@@ -43,6 +44,7 @@ export class ShopsService {
   async update(input: ShopProfile, user: Me) { if (!(await this.db.shop.updateMany({ where: { ownerId: user.id }, data: input })).count) throw new NotFoundException('บัญชีนี้ยังไม่มีร้าน'); }
   /** ผู้ซื้อส่งหรือแก้ใบสมัคร บัญชียังเป็นผู้ซื้อจนกว่าทีมงานจะอนุมัติ */
   async apply({ agreed: _, ...input }: z.infer<typeof shopApplicationInput>, user: Me) {
+    if (!this.config.premium && doesPremium(input.types)) throw new BadRequestException('ยังไม่เปิดรับร้านของพรีเมียม');
     if (await this.db.shop.count({ where: { verified: true, name: { equals: input.name, mode: 'insensitive' } } })) throw new ConflictException('มีร้านชื่อนี้แล้ว');
     const { count } = await this.db.shop.updateMany({ where: { ownerId: user.id, verified: false }, data: { ...input, rejection: null, submittedAt: new Date(), revision: { increment: 1 } } });
     if (count) return;
@@ -66,14 +68,17 @@ export class ShopsService {
     });
   }
   /** ถอนประเภทที่ยังมีงานค้างไม่ได้ ข้อมูลเดิมเก็บไว้และกลับมาใช้ได้เมื่อเพิ่มประเภทคืน */
-  async setTypes(id: string, types: string[]) {
+  async setTypes(id: string, wanted: string[]) {
     await this.db.$transaction(async (tx) => {
       const [shop] = await tx.$queryRaw<{ types: string[] }[]>`SELECT types FROM "Shop" WHERE id = ${id}::uuid AND verified FOR UPDATE`;
       if (!shop) throw new NotFoundException('ไม่พบร้านนี้');
-      if (canPrint(shop.types) && !canPrint(types)) {
-        const busy = await tx.campaign.count({ where: { shopId: id, design: { status: { in: ['PREORDER', 'PRODUCTION', 'SHIPPING'] } } } }) + await tx.quote.count({ where: { shopId: id, design: { status: 'PLANNING', moderation: { not: 'REMOVED' } } } });
-        if (busy) throw new ConflictException('ร้านยังมีงานพิมพ์ 3D หรือใบเสนอราคาค้างอยู่ ถอนประเภทพิมพ์ 3D ไม่ได้');
-        await tx.productionInterest.deleteMany({ where: { shopId: id } });
+      // ระหว่างพักของพรีเมียม หน้าเว็บไม่แสดงประเภทนี้ จึงคงค่าเดิมไว้
+      const types = this.config.premium ? wanted : [...wanted.filter((t) => t !== PREMIUM_SHOP), ...shop.types.filter((t) => t === PREMIUM_SHOP)];
+      const lost = CATEGORIES.filter((c) => canMake(shop.types, c) && !canMake(types, c));
+      if (lost.length) {
+        const busy = await tx.campaign.count({ where: { shopId: id, design: { category: { in: lost }, status: { in: ['PREORDER', 'PRODUCTION', 'SHIPPING'] } } } }) + await tx.quote.count({ where: { shopId: id, design: { category: { in: lost }, status: 'PLANNING', moderation: { not: 'REMOVED' } } } });
+        if (busy) throw new ConflictException('ร้านยังมีงานผลิตหรือใบเสนอราคาของประเภทนี้ค้างอยู่ จึงถอนไม่ได้');
+        await tx.productionInterest.deleteMany({ where: { shopId: id, design: { category: { in: lost } } } });
       }
       if (doesPremium(shop.types) && !doesPremium(types) && await tx.premiumRequest.count({ where: { shopId: id, status: 'SENT' } })) throw new ConflictException('ร้านยังมีคำขอของพรีเมียมที่ไม่ได้ตอบ ถอนประเภทนี้ไม่ได้');
       await tx.shop.update({ where: { id }, data: { types } });
@@ -97,18 +102,19 @@ export class ShopsService {
   async interest(designId: string, user: Me, on: boolean) {
     const shop = await this.db.shop.findUnique({ where: { ownerId: user.id } });
     if (!shop?.verified) throw new ForbiddenException('ร้านต้องผ่านการยืนยันก่อน');
-    if (on && !canPrint(shop.types)) throw new ForbiddenException(NO_PRINTER);
     if (!on) { await this.db.productionInterest.deleteMany({ where: { designId, shopId: shop.id } }); return; }
-    const d = await this.db.design.findFirst({ where: { id: designId, moderation: 'APPROVED' }, select: { status: true } });
+    const d = await this.db.design.findFirst({ where: { id: designId, moderation: 'APPROVED' }, select: { status: true, category: true } });
     if (!d) throw new NotFoundException('ไม่พบผลงานนี้');
+    if (!canMake(shop.types, d.category)) throw new ForbiddenException(WRONG_TYPE);
     if (!canShowProductionInterest(d.status)) throw new ConflictException(d.status === 'PLANNING' ? 'ผลงานนี้หาร้านผลิตแล้ว ให้ยื่นใบเสนอราคา' : 'ผลงานนี้เปิดจองหรือปิดไปแล้ว');
     await this.db.productionInterest.createMany({ data: { designId, shopId: shop.id }, skipDuplicates: true });
   }
   async quote(designId: string, input: z.infer<typeof quoteInput>, user: Me) {
     const shop = await this.db.shop.findUnique({ where: { ownerId: user.id } });
     if (!shop?.verified) throw new ForbiddenException('ร้านต้องผ่านการยืนยันก่อนเสนอราคา');
-    if (!canPrint(shop.types)) throw new ForbiddenException(NO_PRINTER);
-    if (!(await this.db.design.count({ where: { id: designId, moderation: 'APPROVED', status: 'PLANNING' } }))) throw new ConflictException('ผลงานนี้ไม่ได้อยู่ในขั้นหาร้านผลิต');
+    const d = await this.db.design.findFirst({ where: { id: designId, moderation: 'APPROVED', status: 'PLANNING' }, select: { category: true } });
+    if (!d) throw new ConflictException('ผลงานนี้ไม่ได้อยู่ในขั้นหาร้านผลิต');
+    if (!canMake(shop.types, d.category)) throw new ForbiddenException(WRONG_TYPE);
     try { return await this.db.quote.create({ data: { ...input, designId, shopId: shop.id }, select: { id: true } }); }
     catch (e) { if (isUniqueViolation(e)) throw new ConflictException('ร้านนี้เสนอราคาแล้ว'); throw e; }
   }

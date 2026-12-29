@@ -4,7 +4,7 @@ import { DEMO } from '../src/seed.js';
 import { start } from './harness.js';
 
 let t: Awaited<ReturnType<typeof start>>, ink = '', house = '';
-before(async () => { t = await start(5442); const shops = await t.db.shop.findMany(); ink = shops.find((s) => s.ownerId === DEMO.inkgift)!.id; house = shops.find((s) => s.ownerId === DEMO.printhouse)!.id; });
+before(async () => { t = await start(5442, { ENABLE_PREMIUM: 'true' }); const shops = await t.db.shop.findMany(); ink = shops.find((s) => s.ownerId === DEMO.inkgift)!.id; house = shops.find((s) => s.ownerId === DEMO.printhouse)!.id; });
 after(() => t?.stop());
 const png = Buffer.from('89504e470d0a1a0a00', 'hex'), field = (id: string, type = 'TEXT', extra = {}) => ({ id, label: `ช่อง ${id}`, type, required: true, options: [], ...extra });
 const upload = async (as: string | null, data: Buffer = png, name = 'โลโก้.exe') => { const f = new FormData(); f.set('file', new Blob([new Uint8Array(data)]), name); return t.call(as, 'POST', '/attachments', f); };

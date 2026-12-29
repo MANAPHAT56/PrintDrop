@@ -33,15 +33,18 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
 /** ยอดจองนับเฉพาะรายการที่ชำระเงินสำเร็จและเงินยังไม่ถูกคืน */
 export const COUNTED_ORDER_STATUSES = ['PAID', 'REFUND_REQUESTED'] as const satisfies readonly OrderStatus[];
 
-export const CATEGORIES = ['ฟิกเกอร์', 'ของสะสม', 'ของตั้งโต๊ะ'] as const;
+export const CLOTHING = 'เสื้อผ้า';
+export const CATEGORIES = ['ฟิกเกอร์', 'ของสะสม', 'ของตั้งโต๊ะ', CLOTHING] as const;
 export const PREMIUM_SHOP = 'ของพรีเมียม';
 /** ร้านหนึ่งเลือกได้หลายประเภท */
-export const SHOP_TYPES = ['Resin', 'FDM', PREMIUM_SHOP] as const;
-/** ต้องมีเครื่องพิมพ์ 3D จึงรับผลิตงานของดีไซเนอร์ได้ */
-export const canPrint = (types: string[]) => types.includes('Resin') || types.includes('FDM');
+export const SHOP_TYPES = ['Resin', 'FDM', CLOTHING, PREMIUM_SHOP] as const;
+/** หมวดเสื้อผ้าต้องเป็นร้านเสื้อผ้า หมวดอื่นต้องมีเครื่องพิมพ์ 3D */
+export const canMake = (types: string[], category: string) => category === CLOTHING ? types.includes(CLOTHING) : types.includes('Resin') || types.includes('FDM');
+/** รับผลิตงานของดีไซเนอร์ได้อย่างน้อยหนึ่งหมวด */
+export const isProducer = (types: string[]) => CATEGORIES.some((c) => canMake(types, c));
 /** ร้านที่ไม่ได้ลงประเภทนี้ใช้ระบบของพรีเมียมไม่ได้ */
 export const doesPremium = (types: string[]) => types.includes(PREMIUM_SHOP);
-export const SHOP_TYPE_LABEL: Record<(typeof SHOP_TYPES)[number], string> = { Resin: 'พิมพ์ 3D เรซิน (Resin)', FDM: 'พิมพ์ 3D เส้นพลาสติก (FDM)', [PREMIUM_SHOP]: 'ของพรีเมียม เช่น สกรีน ปัก เสื้อผ้า ของแจก' };
+export const SHOP_TYPE_LABEL: Record<(typeof SHOP_TYPES)[number], string> = { Resin: 'พิมพ์ 3D เรซิน (Resin)', FDM: 'พิมพ์ 3D เส้นพลาสติก (FDM)', [CLOTHING]: 'เสื้อผ้า เช่น สกรีน ปัก ตัดเย็บ', [PREMIUM_SHOP]: 'ของพรีเมียม เช่น ของแจกติดโลโก้' };
 export const SHARE_CHANNELS = ['copy', 'line', 'facebook', 'x', 'device', 'story'] as const;
 export const REPORT_REASONS = { SPAM: 'สแปม', COPYRIGHT: 'ละเมิดลิขสิทธิ์', IMPERSONATION: 'แอบอ้างตัวตน' } as const;
 
@@ -283,7 +286,7 @@ export interface DesignCard {
   /** ผู้ที่เปิดดูเป็นเจ้าของผลงาน จึงจองและรีวิวไม่ได้ */
   mine: boolean;
   /** มีค่าเมื่อผู้ที่เปิดดูเป็นร้านผลิต และบอกเฉพาะข้อมูลของร้านนั้นเอง */
-  viewerShop: { verified: boolean; /** false คือร้านที่รับเฉพาะของพรีเมียม */ prints: boolean; interested: boolean; quoted: boolean } | null;
+  viewerShop: { verified: boolean; /** ร้านรับผลิตหมวดของผลงานนี้ได้ */ makes: boolean; interested: boolean; quoted: boolean } | null;
   campaign: CampaignView | null;
 }
 /** คู่ร่วมงานที่ร้านยืนยันแล้ว covers คือภาพปกงานล่าสุดไม่เกิน 3 ภาพ */

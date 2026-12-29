@@ -275,7 +275,7 @@ test('ร้านสนใจผลิต: แยกจากสนใจซื
   const m = await mine();
   assert.equal(m.interests, 1); assert.deepEqual(m.interestedShops.map((s: { name: string; quoted: boolean }) => [s.name, s.quoted]), [['PrintHouse', false], ['LayerLab', false]]);
   assert.ok(m.interestedShops[0].reviews > 0 && m.interestedShops[0].average > 0);
-  assert.deepEqual((await detail(d.slug, DEMO.layerlab)).viewerShop, { verified: true, prints: true, interested: true, quoted: false });
+  assert.deepEqual((await detail(d.slug, DEMO.layerlab)).viewerShop, { verified: true, makes: true, interested: true, quoted: false });
   for (const as of [null, DEMO.ploy, DEMO.fah]) { const v = await detail(d.slug, as); assert.equal(v.viewerShop, null); assert.ok(!JSON.stringify(v).includes('LayerLab'), 'คนอื่นต้องไม่เห็นชื่อร้านที่สนใจ'); }
   assert.equal((await press(DEMO.layerlab, 'DELETE')).status, 204);
   assert.deepEqual((await mine()).interestedShops.map((s: { name: string }) => s.name), ['PrintHouse']);
@@ -284,7 +284,7 @@ test('ร้านสนใจผลิต: แยกจากสนใจซื
   assert.equal((await press(DEMO.layerlab)).status, 409, 'ขั้นหาร้านผลิตต้องเสนอราคา');
   assert.equal((await t.call(DEMO.printhouse, 'POST', `${url}/quotes`, { unitCostSatang: 100, moq: 1, leadDays: 5, terms: 'x' })).status, 201);
   assert.equal((await mine()).interestedShops[0].quoted, true);
-  assert.deepEqual((await detail(d.slug, DEMO.printhouse)).viewerShop, { verified: true, prints: true, interested: true, quoted: true });
+  assert.deepEqual((await detail(d.slug, DEMO.printhouse)).viewerShop, { verified: true, makes: true, interested: true, quoted: true });
 });
 
 test('ร้านยื่นหลังเปิดจองไม่ได้ และร้านที่ยังไม่ยืนยันใช้ไม่ได้', async () => {
@@ -539,4 +539,31 @@ test('แกลเลอรี่งานที่ทำร่วมกัน: 
   assert.equal((await t.call(null, 'GET', `/designers/${DEMO.fah}/partners/${shop.id}`)).status, 404);
   await confirm('DELETE'); assert.equal((await get()).status, 404);
   assert.deepEqual((await t.call(null, 'GET', `/shops/${shop.id}`)).body.partners, []);
+});
+
+test('หมวดเสื้อผ้า: ร้านเสนอราคาได้เฉพาะหมวดที่ผลิตได้ และถอนประเภทที่มีงานค้างไม่ได้', async () => {
+  const make = (category: string, slug: string) => t.db.design.create({ data: { slug, name: slug, designerId: DEMO.mali, category, status: 'PLANNING', moderation: 'APPROVED', description: 'ทดสอบ', imageUrl: '/art/cat.jpg' } });
+  const shirt = await make('เสื้อผ้า', 'test-shirt'), figure = await make('ฟิกเกอร์', 'test-figure'), quote = (as: string, id: string) => t.call(as, 'POST', `/designs/${id}/quotes`, { unitCostSatang: 10000, moq: 10, leadDays: 7, terms: 'ทดสอบ' });
+  const items = (await t.call(DEMO.inkgift, 'GET', `/designs?category=${encodeURIComponent('เสื้อผ้า')}`)).body.items;
+  assert.ok(items.some((d: { slug: string }) => d.slug === 'test-shirt')); assert.ok(items.every((d: { category: string; viewerShop: { makes: boolean } }) => d.category === 'เสื้อผ้า' && d.viewerShop.makes));
+  assert.equal((await t.call(DEMO.layerlab, 'GET', '/designs/test-shirt')).body.viewerShop.makes, false);
+  assert.equal((await quote(DEMO.layerlab, shirt.id)).status, 403); assert.equal((await quote(DEMO.inkgift, figure.id)).status, 403); assert.equal((await quote(DEMO.inkgift, shirt.id)).status, 201);
+  const ink = await t.db.shop.findUniqueOrThrow({ where: { ownerId: DEMO.inkgift } }), types = (v: string[]) => t.call(DEMO.admin, 'PUT', `/shops/${ink.id}/types`, { types: v });
+  assert.equal((await types(['Resin'])).status, 409, 'ยังมีใบเสนอราคาเสื้อผ้า'); assert.equal((await types(['Resin', 'เสื้อผ้า'])).status, 204);
+  assert.deepEqual((await t.db.shop.findUniqueOrThrow({ where: { id: ink.id } })).types.sort(), ['Resin', 'ของพรีเมียม', 'เสื้อผ้า'].sort(), 'ประเภทที่พักไว้ต้องไม่หาย');
+  await t.db.quote.deleteMany({ where: { designId: { in: [shirt.id, figure.id] } } }); await t.db.design.deleteMany({ where: { id: { in: [shirt.id, figure.id] } } });
+});
+
+test('เปลี่ยนหมวดแล้วร้านที่ผลิตหมวดใหม่ไม่ได้หลุดจากรายชื่อร้านที่สนใจ', async () => {
+  const d = await t.db.design.create({ data: { slug: 'test-switch', name: 'test-switch', designerId: DEMO.mali, category: 'เสื้อผ้า', status: 'VALIDATION', moderation: 'APPROVED', description: 'ทดสอบ', imageUrl: '/art/cat.jpg' } });
+  const want = (as: string) => t.call(as, 'PUT', `/designs/${d.id}/production-interest`); assert.equal((await want(DEMO.layerlab)).status, 403); assert.equal((await want(DEMO.printhouse)).status, 403);
+  await t.db.shop.update({ where: { ownerId: DEMO.inkgift }, data: { types: ['เสื้อผ้า'] } }); assert.equal((await want(DEMO.inkgift)).status, 204);
+  const { status } = await t.call(DEMO.mali, 'PUT', `/designs/${d.id}`, { name: 'x', description: 'x', category: 'ฟิกเกอร์', ownsRights: true }); assert.equal(status, 204);
+  assert.equal(await t.db.productionInterest.count({ where: { designId: d.id } }), 0); await t.db.design.delete({ where: { id: d.id } });
+});
+
+test('ของพรีเมียมพักไว้: ไม่มี endpoint และสมัครประเภทนี้ไม่ได้', async () => {
+  for (const path of ['/premium/posts', '/premium/shops']) assert.equal((await t.call(null, 'GET', path)).status, 404);
+  const form = { name: 'ร้านพักไว้', types: ['ของพรีเมียม'], description: '', material: 'ผ้า', leadDays: 14, facebook: '', instagram: '', line: '', website: '', phone: '081-234-5678', agreed: true };
+  assert.equal((await t.call(demoId(158), 'PUT', '/shops/application', form)).status, 400);
 });

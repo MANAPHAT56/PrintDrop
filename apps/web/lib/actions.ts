@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { api, ApiError, SESSION } from './api';
+import { premiumOn } from './premium';
 
 const str = (d: FormData, k: string) => String(d.get(k) ?? '').trim(), seg = (d: FormData, k: string) => encodeURIComponent(str(d, k));
 /** รับเฉพาะเส้นทางภายในเว็บ กันการพาไปเว็บอื่น */
@@ -127,4 +128,4 @@ export async function setShopTypes(_: ActionState, d: FormData) { return run(() 
 export async function quotePremium(_: ActionState, d: FormData) { return run(() => api(onRequest(d, 'quote'), { method: 'POST', body: { totalSatang: Math.round(Number(d.get('total')) * 100), leadDays: Number(d.get('leadDays')), message: str(d, 'message') } }), 'ส่งราคาแล้ว'); }
 export async function declinePremium(_: ActionState, d: FormData) { return run(() => api(onRequest(d, 'decline'), { method: 'POST', body: { reason: str(d, 'reason') } })); }
 export async function cancelPremium(_: ActionState, d: FormData) { return run(() => api(onRequest(d, 'cancel'), { method: 'POST' })); }
-export async function countContact(shopId: string, channel: ContactChannel) { try { await api(`/premium/shops/${encodeURIComponent(shopId)}/contact`, { method: 'POST', body: { channel } }); } catch (e) { if (!(e instanceof ApiError)) throw e; } }
+export async function countContact(shopId: string, channel: ContactChannel) { if (!premiumOn) return; try { await api(`/premium/shops/${encodeURIComponent(shopId)}/contact`, { method: 'POST', body: { channel } }); } catch (e) { if (!(e instanceof ApiError)) throw e; } }
