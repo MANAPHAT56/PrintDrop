@@ -275,7 +275,7 @@ test('ร้านสนใจผลิต: แยกจากสนใจซื
   const m = await mine();
   assert.equal(m.interests, 1); assert.deepEqual(m.interestedShops.map((s: { name: string; quoted: boolean }) => [s.name, s.quoted]), [['PrintHouse', false], ['LayerLab', false]]);
   assert.ok(m.interestedShops[0].reviews > 0 && m.interestedShops[0].average > 0);
-  assert.deepEqual((await detail(d.slug, DEMO.layerlab)).viewerShop, { verified: true, makes: true, interested: true, quoted: false });
+  assert.deepEqual((await detail(d.slug, DEMO.layerlab)).viewerShop, { verified: true, makes: true, interested: true, quoted: false, files: false });
   for (const as of [null, DEMO.ploy, DEMO.fah]) { const v = await detail(d.slug, as); assert.equal(v.viewerShop, null); assert.ok(!JSON.stringify(v).includes('LayerLab'), 'คนอื่นต้องไม่เห็นชื่อร้านที่สนใจ'); }
   assert.equal((await press(DEMO.layerlab, 'DELETE')).status, 204);
   assert.deepEqual((await mine()).interestedShops.map((s: { name: string }) => s.name), ['PrintHouse']);
@@ -284,7 +284,7 @@ test('ร้านสนใจผลิต: แยกจากสนใจซื
   assert.equal((await press(DEMO.layerlab)).status, 409, 'ขั้นหาร้านผลิตต้องเสนอราคา');
   assert.equal((await t.call(DEMO.printhouse, 'POST', `${url}/quotes`, { unitCostSatang: 100, moq: 1, leadDays: 5, terms: 'x' })).status, 201);
   assert.equal((await mine()).interestedShops[0].quoted, true);
-  assert.deepEqual((await detail(d.slug, DEMO.printhouse)).viewerShop, { verified: true, makes: true, interested: true, quoted: true });
+  assert.deepEqual((await detail(d.slug, DEMO.printhouse)).viewerShop, { verified: true, makes: true, interested: true, quoted: true, files: false });
 });
 
 test('ร้านยื่นหลังเปิดจองไม่ได้ และร้านที่ยังไม่ยืนยันใช้ไม่ได้', async () => {

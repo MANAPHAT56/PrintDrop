@@ -15,6 +15,8 @@ import { PaymentsController, PaymentsService } from './payments/payments.js';
 import { DisabledPaymentProvider, MockPaymentProvider, PAYMENT_PROVIDER } from './payments/provider.js';
 import { PremiumController } from './premium/premium.controller.js';
 import { PremiumService } from './premium/premium.service.js';
+import { ProductionController, ProductionService } from './production/production.js';
+import { ProductionStorage } from './production/storage.js';
 import { ReportsController, ReportsService } from './reports/reports.js';
 import { ReviewsController, ReviewsService } from './reviews/reviews.js';
 import { ShopsController, ShopsService } from './shops/shops.js';
@@ -32,6 +34,8 @@ export class FilesModule {}
 export class DesignsModule {}
 @Module({ imports: [DesignsModule], controllers: [ClipsController], providers: [ClipsService, VideoStorage] })
 export class ClipsModule {}
+@Module({ controllers: [ProductionController], providers: [ProductionService, ProductionStorage] })
+export class ProductionModule {}
 @Module({ controllers: [ShopsController], providers: [ShopsService] })
 export class ShopsModule {}
 @Module({
@@ -52,5 +56,5 @@ export class PremiumModule {}
 
 @Module({})
 export class AppModule {
-  static with(config: Config): DynamicModule { return { module: AppModule, imports: [CoreModule.with(config), AuthModule, FilesModule, DesignsModule, ClipsModule, ShopsModule, PaymentsModule, CampaignsModule, OrdersModule, ReviewsModule, ReportsModule, ...(config.premium ? [PremiumModule] : [])] }; }
+  static with(config: Config): DynamicModule { return { module: AppModule, imports: [CoreModule.with(config), AuthModule, FilesModule, DesignsModule, ClipsModule, ProductionModule, ShopsModule, PaymentsModule, CampaignsModule, OrdersModule, ReviewsModule, ReportsModule, ...(config.premium ? [PremiumModule] : [])] }; }
 }

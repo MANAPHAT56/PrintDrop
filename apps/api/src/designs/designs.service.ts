@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { canMake, canShowInterest, COUNTED_ORDER_STATUSES, DESIGNER_NEXT, EDITABLE_STATUSES, isBeforePreorder, type createDesignInput, type DesignCard, type DesignDetail, type DesignerProfile, earnedTrophies, type listDesignsQuery, type Me, type moderateInput, type openDateInput, type PartnerWork, rankOf, type Trophy, TROPHY_KEYS, type TrophyStats, type updateDesignInput } from '@printdrop/shared';
+import { canMake, canShowInterest, COUNTED_ORDER_STATUSES, DESIGNER_NEXT, EDITABLE_STATUSES, isBeforePreorder, PRODUCTION_FILE_STATUSES, type createDesignInput, type DesignCard, type DesignDetail, type DesignerProfile, earnedTrophies, type listDesignsQuery, type Me, type moderateInput, type openDateInput, type PartnerWork, rankOf, type Trophy, TROPHY_KEYS, type TrophyStats, type updateDesignInput } from '@printdrop/shared';
 import type { z } from 'zod';
 import { PrismaService } from '../common/prisma.service.js';
 import { Attachments, fileList } from '../files/attachments.js';
@@ -39,7 +39,7 @@ export class DesignsService {
       this.paidUnits(rows.flatMap((r) => r.campaign?.id ?? [])), this.ranks(designers),
       user ? this.db.like.findMany({ where: mine }) : [], user ? this.db.interest.findMany({ where: mine }) : [],
       user ? this.db.follow.findMany({ where: { followerId: user.id, designerId: { in: designers } } }) : [],
-      user?.role === 'SHOP' ? this.db.shop.findUnique({ where: { ownerId: user.id }, select: { verified: true, types: true, interests: { where: { designId: { in: ids } }, select: { designId: true } }, quotes: { where: { designId: { in: ids } }, select: { designId: true } } } }) : null,
+      user?.role === 'SHOP' ? this.db.shop.findUnique({ where: { ownerId: user.id }, select: { verified: true, types: true, interests: { where: { designId: { in: ids } }, select: { designId: true } }, quotes: { where: { designId: { in: ids } }, select: { designId: true, filesSharedAt: true } } } }) : null,
     ]);
     const likedIds = new Set(liked.map((x) => x.designId)), interestedIds = new Set(interested.map((x) => x.designId)), followingIds = new Set(following.map((x) => x.designerId));
     return rows.map((r) => ({
@@ -48,7 +48,8 @@ export class DesignsService {
       opensAt: isBeforePreorder(r.status) && r.expectedOpenAt && +r.expectedOpenAt + DAY > Date.now() ? r.expectedOpenAt.toISOString() : null,
       likes: r._count.likes, interests: r._count.interests, shares: r._count.shares, comments: r._count.comments,
       liked: likedIds.has(r.id), interested: interestedIds.has(r.id), following: followingIds.has(r.designerId), mine: r.designerId === user?.id,
-      viewerShop: shop && { verified: shop.verified, makes: canMake(shop.types, r.category), interested: shop.interests.some((x) => x.designId === r.id), quoted: shop.quotes.some((x) => x.designId === r.id) },
+      viewerShop: shop && { verified: shop.verified, makes: canMake(shop.types, r.category), interested: shop.interests.some((x) => x.designId === r.id), quoted: shop.quotes.some((x) => x.designId === r.id),
+        files: shop.verified && (r.campaign ? r.campaign.shop.ownerId === user?.id && (PRODUCTION_FILE_STATUSES as readonly string[]).includes(r.status) : r.status === 'PLANNING' && shop.quotes.some((x) => x.designId === r.id && x.filesSharedAt)) },
       campaign: r.campaign && {
         id: r.campaign.id, priceSatang: r.campaign.priceSatang, goal: r.campaign.goal, paid: paid.get(r.campaign.id) ?? 0, closesAt: r.campaign.closesAt.toISOString(),
         open: r.status === 'PREORDER' && !r.campaign.closedAt && r.campaign.closesAt > new Date(), shop: { id: r.campaign.shop.id, name: r.campaign.shop.name }, leadDays: r.campaign.quote.leadDays,
@@ -91,11 +92,11 @@ export class DesignsService {
     const where: Prisma.DesignWhereInput = { designerId: user.id, moderation: { not: 'REMOVED' } }, total = await this.db.design.count({ where });
     const pages = Math.max(1, Math.ceil(total / MY_PAGE_SIZE)), page = Math.min(requested, pages);
     const rows = await this.db.design.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip: (page - 1) * MY_PAGE_SIZE, take: MY_PAGE_SIZE, include: {
-      quotes: { include: { shop: { select: { id: true, name: true } } } }, _count: { select: { interests: true } },
+      quotes: { include: { shop: { select: { id: true, name: true } } } }, _count: { select: { interests: true, productionFiles: { where: { removedAt: null } } } },
       shopInterests: { orderBy: { createdAt: 'asc' }, select: { shop: { select: { id: true, name: true } } } },
     } });
     const scores = await this.shopScores(rows.flatMap((d) => d.shopInterests.map((x) => x.shop.id)));
-    return { items: rows.map(({ _count, shopInterests, ...d }) => ({ ...d, interests: _count.interests,
+    return { items: rows.map(({ _count, shopInterests, ...d }) => ({ ...d, interests: _count.interests, productionFiles: _count.productionFiles,
       interestedShops: shopInterests.map(({ shop }) => ({ ...shop, average: 0, reviews: 0, ...scores.get(shop.id), quoted: d.quotes.some((q) => q.shopId === shop.id) })),
       editable: isBeforePreorder(d.status) && !d.quotes.length, removable: isBeforePreorder(d.status) })), page, pages, total };
   }

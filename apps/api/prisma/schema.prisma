@@ -74,28 +74,30 @@ enum ReportReason {
 
 /// id ตรงกับ sub ใน JWT ของ Supabase Auth ส่วน role เชื่อจากตารางนี้เท่านั้น
 model User {
-  id              String             @id @db.Uuid
-  name            String
-  role            Role               @default(BUYER)
-  bio             String             @default("")
-  createdAt       DateTime           @default(now())
-  shop            Shop?
-  designs         Design[]
-  likes           Like[]
-  interests       Interest[]
-  followers       Follow[]           @relation("designer")
-  following       Follow[]           @relation("follower")
-  comments        Comment[]
-  reports         Report[]           @relation("reporter")
-  resolved        Report[]           @relation("resolver")
-  orders          Order[]
-  revokedTrophies TrophyRevocation[] @relation("trophyOwner")
-  trophyRevokes   TrophyRevocation[] @relation("trophyRevoker")
-  partnerships    PartnershipEvent[]
-  premiumRequests PremiumRequest[]
-  privateFiles    PrivateFile[]
-  clips           Clip[]
-  clipLikes       ClipLike[]
+  id                   String                @id @db.Uuid
+  name                 String
+  role                 Role                  @default(BUYER)
+  bio                  String                @default("")
+  createdAt            DateTime              @default(now())
+  shop                 Shop?
+  designs              Design[]
+  likes                Like[]
+  interests            Interest[]
+  followers            Follow[]              @relation("designer")
+  following            Follow[]              @relation("follower")
+  comments             Comment[]
+  reports              Report[]              @relation("reporter")
+  resolved             Report[]              @relation("resolver")
+  orders               Order[]
+  revokedTrophies      TrophyRevocation[]    @relation("trophyOwner")
+  trophyRevokes        TrophyRevocation[]    @relation("trophyRevoker")
+  partnerships         PartnershipEvent[]
+  premiumRequests      PremiumRequest[]
+  privateFiles         PrivateFile[]
+  clips                Clip[]
+  clipLikes            ClipLike[]
+  productionAgreements ProductionAgreement[]
+  productionDownloads  ProductionDownload[]
 }
 
 /// ถ้วยคำนวณจากข้อมูลจริงเสมอ ตารางนี้เก็บเฉพาะถ้วยที่ทีมงานถอน
@@ -125,71 +127,75 @@ model PartnershipEvent {
 }
 
 model Shop {
-  id              String               @id @default(uuid()) @db.Uuid
-  ownerId         String               @unique @db.Uuid
-  owner           User                 @relation(fields: [ownerId], references: [id])
-  name            String
+  id                   String                @id @default(uuid()) @db.Uuid
+  ownerId              String                @unique @db.Uuid
+  owner                User                  @relation(fields: [ownerId], references: [id])
+  name                 String
   /// ค่าใน SHOP_TYPES มีได้หลายประเภท
-  types           String[]
-  material        String
-  leadDays        Int
-  verified        Boolean              @default(false)
+  types                String[]
+  material             String
+  leadDays             Int
+  verified             Boolean               @default(false)
   /// เหตุผลที่ทีมงานไม่อนุมัติใบสมัครล่าสุด
-  rejection       String?
+  rejection            String?
   /// เพิ่มทุกครั้งที่ส่งใบสมัครใหม่
-  revision        Int                  @default(0)
+  revision             Int                   @default(0)
   /// เวลาที่ส่งใบสมัครและยอมรับข้อตกลงล่าสุด
-  submittedAt     DateTime             @default(now())
-  description     String               @default("")
-  facebook        String               @default("")
-  instagram       String               @default("")
-  line            String               @default("")
-  website         String               @default("")
-  phone           String               @default("")
-  quotes          Quote[]
-  campaigns       Campaign[]
-  interests       ProductionInterest[]
-  partnerships    PartnershipEvent[]
-  premiumPosts    PremiumPost[]
-  premiumTemplate PremiumTemplate?
-  premiumRequests PremiumRequest[]
-  contactClicks   ShopContactClick[]
+  submittedAt          DateTime              @default(now())
+  description          String                @default("")
+  facebook             String                @default("")
+  instagram            String                @default("")
+  line                 String                @default("")
+  website              String                @default("")
+  phone                String                @default("")
+  quotes               Quote[]
+  campaigns            Campaign[]
+  interests            ProductionInterest[]
+  partnerships         PartnershipEvent[]
+  premiumPosts         PremiumPost[]
+  premiumTemplate      PremiumTemplate?
+  premiumRequests      PremiumRequest[]
+  contactClicks        ShopContactClick[]
+  productionAgreements ProductionAgreement[]
+  productionDownloads  ProductionDownload[]
 }
 
 model Design {
-  id             String               @id @default(uuid()) @db.Uuid
-  slug           String               @unique
-  designerId     String               @db.Uuid
-  designer       User                 @relation(fields: [designerId], references: [id])
-  name           String
-  description    String
-  category       String
+  id                   String                @id @default(uuid()) @db.Uuid
+  slug                 String                @unique
+  designerId           String                @db.Uuid
+  designer             User                  @relation(fields: [designerId], references: [id])
+  name                 String
+  description          String
+  category             String
   /// ภาพปก
-  imageUrl       String
+  imageUrl             String
   /// ภาพถัดจากภาพปก เรียงตามที่แสดง
-  moreImages     String[]             @default([])
-  links          String[]             @default([])
+  moreImages           String[]              @default([])
+  links                String[]              @default([])
   /// ไซซ์ที่เปิดขาย มีเฉพาะหมวดเสื้อผ้า
-  sizes          String[]             @default([])
-  files          PrivateFile[]
-  status         DesignStatus         @default(VALIDATION)
-  moderation     Moderation           @default(PENDING)
+  sizes                String[]              @default([])
+  files                PrivateFile[]
+  status               DesignStatus          @default(VALIDATION)
+  moderation           Moderation            @default(PENDING)
   /// เพิ่มทุกครั้งที่เจ้าของแก้โพสต์
-  revision       Int                  @default(0)
+  revision             Int                   @default(0)
   /// เหตุผลที่ทีมงานซ่อนโพสต์หลังมีรายงาน ล้างเมื่อเจ้าของแก้โพสต์
-  hiddenReason   String?
+  hiddenReason         String?
   /// วันที่ดีไซเนอร์คาดว่าจะเปิดจอง ระบบไม่เปิดจองให้เอง
-  expectedOpenAt DateTime?
-  createdAt      DateTime             @default(now())
-  likes          Like[]
-  interests      Interest[]
-  shares         Share[]
-  comments       Comment[]
-  reports        Report[]
-  quotes         Quote[]
-  campaign       Campaign?
-  shopInterests  ProductionInterest[]
-  clips          Clip[]
+  expectedOpenAt       DateTime?
+  createdAt            DateTime              @default(now())
+  likes                Like[]
+  interests            Interest[]
+  shares               Share[]
+  comments             Comment[]
+  reports              Report[]
+  quotes               Quote[]
+  campaign             Campaign?
+  shopInterests        ProductionInterest[]
+  clips                Clip[]
+  productionFiles      ProductionFile[]
+  productionAgreements ProductionAgreement[]
 
   @@index([moderation, status, createdAt])
   @@index([designerId])
@@ -345,6 +351,8 @@ model Quote {
   design         Design    @relation(fields: [designId], references: [id])
   shop           Shop      @relation(fields: [shopId], references: [id])
   campaign       Campaign?
+  /// ดีไซเนอร์เปิดไฟล์ผลิตให้ร้านนี้ทำตัวอย่างก่อนเปิดจอง
+  filesSharedAt  DateTime?
 
   @@unique([designId, shopId])
 }
@@ -522,4 +530,47 @@ model ShopContactClick {
   shop      Shop     @relation(fields: [shopId], references: [id])
 
   @@index([shopId])
+}
+
+/// ไฟล์สำหรับผลิต ห้ามรวมกับ PrivateFile ซึ่งเปิดสาธารณะเมื่อโพสต์ผ่านการตรวจ
+model ProductionFile {
+  id        String               @id @default(uuid()) @db.Uuid
+  designId  String               @db.Uuid
+  key       String
+  name      String
+  size      Int
+  createdAt DateTime             @default(now())
+  /// ลบไฟล์จริงแล้ว แต่เก็บแถวไว้ให้ประวัติการโหลด
+  removedAt DateTime?
+  design    Design               @relation(fields: [designId], references: [id])
+  downloads ProductionDownload[]
+
+  @@index([designId])
+}
+
+model ProductionAgreement {
+  designId   String   @db.Uuid
+  shopId     String   @db.Uuid
+  userId     String   @db.Uuid
+  /// ข้อความที่ร้านเห็นตอนยอมรับ
+  terms      String
+  acceptedAt DateTime @default(now())
+  design     Design   @relation(fields: [designId], references: [id])
+  shop       Shop     @relation(fields: [shopId], references: [id])
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@id([designId, shopId])
+}
+
+model ProductionDownload {
+  id        String         @id @default(uuid()) @db.Uuid
+  fileId    String         @db.Uuid
+  shopId    String         @db.Uuid
+  userId    String         @db.Uuid
+  createdAt DateTime       @default(now())
+  file      ProductionFile @relation(fields: [fileId], references: [id])
+  shop      Shop           @relation(fields: [shopId], references: [id])
+  user      User           @relation(fields: [userId], references: [id])
+
+  @@index([fileId, createdAt])
 }

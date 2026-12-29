@@ -25,7 +25,7 @@ export function AttachmentFields({ files: initialFiles = [], links: initialLinks
   return (
     <fieldset className="grid gap-4 rounded-field bg-white p-4"><legend className="sr-only">ไฟล์และลิงก์ประกอบ</legend>
       <div><label>ไฟล์รายละเอียด ({files.length}/{MAX_ATTACHMENTS} ไม่บังคับ)<input ref={input} type="file" multiple accept="application/pdf,image/png,image/jpeg,image/webp" disabled={files.length >= MAX_ATTACHMENTS && !busy} onChange={(e) => { const picked = [...(e.target.files ?? [])]; e.target.value = ''; if (!busy) void add(picked); }} /></label>
-        <p className="mt-1 text-sm text-gray">เช่น ตารางไซซ์หรือสเปก เป็น PDF, PNG, JPG หรือ WebP ไม่เกิน 5 MB ทุกคนดาวน์โหลดได้หลังโพสต์ผ่านการตรวจ ห้ามแนบไฟล์แบบพิมพ์</p>
+        <p className="mt-1 text-sm text-gray">เช่น ตารางไซซ์หรือสเปก เป็น PDF, PNG, JPG หรือ WebP ไม่เกิน 5 MB ทุกคนดาวน์โหลดได้หลังโพสต์ผ่านการตรวจ ไฟล์แบบพิมพ์ เช่น STL ใส่ที่ "ไฟล์สำหรับผลิต" ในหน้าผลงานหลังโพสต์</p>
         <ul className="mt-2 grid gap-2">{files.map((f) => <li key={f.id} className="flex items-center gap-3"><span className="min-w-0 flex-1 wrap-anywhere">{f.name}</span><button type="button" className={mini} onClick={() => setFiles((v) => v.filter((x) => x.id !== f.id))} aria-label={`เอาไฟล์ ${f.name} ออก`}>เอาออก</button><input type="hidden" name="files" value={f.id} /></li>)}</ul>
         <div role="status" className="text-sm text-bad wrap-anywhere">{busy ? <p className="text-gray">กำลังอัปโหลด</p> : errors.map((e, i) => <p key={i}>{e}</p>)}</div></div>
       <div className="grid gap-2"><p className="font-semibold">ลิงก์รายละเอียด ({links.length}/{MAX_ATTACHMENTS} ไม่บังคับ)</p>

@@ -129,3 +129,6 @@ export async function quotePremium(_: ActionState, d: FormData) { return run(() 
 export async function declinePremium(_: ActionState, d: FormData) { return run(() => api(onRequest(d, 'decline'), { method: 'POST', body: { reason: str(d, 'reason') } })); }
 export async function cancelPremium(_: ActionState, d: FormData) { return run(() => api(onRequest(d, 'cancel'), { method: 'POST' })); }
 export async function countContact(shopId: string, channel: ContactChannel) { if (!premiumOn) return; try { await api(`/premium/shops/${encodeURIComponent(shopId)}/contact`, { method: 'POST', body: { channel } }); } catch (e) { if (!(e instanceof ApiError)) throw e; } }
+export async function shareProduction(p: ActionState, d: FormData) { return toggle('/production/quotes/:id')(p, d); }
+export async function acceptProduction(_: ActionState, d: FormData) { return run(() => api(`/production/${seg(d, 'id')}/accept`, { method: 'POST', body: { terms: str(d, 'terms') } })); }
+export async function deleteProductionFile(_: ActionState, d: FormData) { return run(() => api(`/production/files/${seg(d, 'id')}`, { method: 'DELETE' })); }

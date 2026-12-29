@@ -134,6 +134,17 @@ export const reportInput = z.object({ reason: z.enum(['SPAM', 'COPYRIGHT', 'IMPE
   .refine((v) => [v.designId, v.commentId, v.clipId].filter(Boolean).length === 1, 'ต้องระบุโพสต์ วิดีโอ หรือความคิดเห็นอย่างใดอย่างหนึ่ง');
 /** ขีดจำกัดวิดีโอสั้นเป็นข้อเสนอใน IDEA.md ปรับที่นี่ที่เดียว */
 export const MAX_CLIP_SECONDS = 60, MAX_CLIP_BYTES = 50 * 1024 * 1024, MAX_CLIPS_PER_DAY = 10;
+/** ไฟล์สำหรับผลิต ขีดจำกัดเป็นข้อเสนอใน IDEA.md */
+export const MAX_PRODUCTION_FILES = 10, MAX_PRODUCTION_BYTES = 50 * 1024 * 1024;
+export const PRODUCTION_TYPES = ['stl', '3mf', 'obj', 'step', 'stp', 'png', 'pdf'] as const;
+/** สถานะที่ร้านของแคมเปญเปิดไฟล์ผลิตได้ ก่อนเปิดจองใช้ได้เฉพาะร้านที่ดีไซเนอร์เปิดให้ */
+export const PRODUCTION_FILE_STATUSES = ['PREORDER', 'PRODUCTION', 'SHIPPING'] as const satisfies readonly DesignStatus[];
+/** สถานะที่ดีไซเนอร์เพิ่มและลบไฟล์ผลิตได้ */
+export const canEditProductionFiles = (s: DesignStatus) => isBeforePreorder(s) || (PRODUCTION_FILE_STATUSES as readonly DesignStatus[]).includes(s);
+/** ข้อความร่าง ต้องให้ผู้รู้กฎหมายตรวจก่อนเปิดใช้จริง ระบบเก็บสำเนาที่ร้านยอมรับ */
+export const PRODUCTION_TERMS = 'ร้านจะใช้ไฟล์นี้ผลิตงานนี้เท่านั้น ไม่ส่งต่อหรือขายไฟล์ ไม่ผลิตเกินคำสั่งซื้อ และลบไฟล์เมื่อจบงาน';
+/** terms คือข้อความที่ร้านเห็น ถ้าข้อความเปลี่ยนแล้วต้องอ่านใหม่ */
+export const acceptProductionInput = z.object({ terms: z.literal(PRODUCTION_TERMS, 'ข้อตกลงเปลี่ยนแล้ว โหลดหน้าใหม่แล้วอ่านอีกครั้ง') });
 /** designId คือผลงานของตัวเองที่ผูกกับวิดีโอ ค่าว่างคือไม่ผูก */
 export const clipInput = z.object({ caption: text(200), designId: z.union([id, z.literal('').transform(() => null), z.null()]) });
 /** ค่าจากฟอร์มที่ส่งพร้อมไฟล์เป็นข้อความทั้งหมด */
@@ -251,6 +262,13 @@ export type PremiumStatus = keyof typeof PREMIUM_STATUS_LABEL;
 
 // รูปแบบข้อมูลที่ API ส่งให้หน้าเว็บ
 export type ShopContacts = Pick<ShopProfile, ContactChannel>;
+export interface ProductionFileView { id: string; name: string; size: number; createdAt: string }
+/** ร้านได้ shops และ downloads ว่างเสมอ ส่วน acceptedAt มีเฉพาะร้าน */
+export interface ProductionView {
+  owner: boolean; editable: boolean; files: ProductionFileView[]; acceptedAt: string | null;
+  shops: { quoteId: string; shop: { id: string; name: string }; /** open คือร้านเปิดไฟล์ได้ตอนนี้ */ open: boolean; /** chosen คือร้านของแคมเปญ ปิดสิทธิ์เองไม่ได้ */ chosen: boolean; acceptedAt: string | null }[];
+  downloads: { id: string; shop: string; file: string; at: string }[];
+}
 /** เปิดที่ /attachments/:id */
 export interface AttachedFile { id: string; name: string }
 export interface PremiumPostView {
@@ -307,7 +325,7 @@ export interface DesignCard {
   /** ผู้ที่เปิดดูเป็นเจ้าของผลงาน จึงจองและรีวิวไม่ได้ */
   mine: boolean;
   /** มีค่าเมื่อผู้ที่เปิดดูเป็นร้านผลิต และบอกเฉพาะข้อมูลของร้านนั้นเอง */
-  viewerShop: { verified: boolean; /** ร้านรับผลิตหมวดของผลงานนี้ได้ */ makes: boolean; interested: boolean; quoted: boolean } | null;
+  viewerShop: { verified: boolean; /** ร้านรับผลิตหมวดของผลงานนี้ได้ */ makes: boolean; interested: boolean; quoted: boolean; /** ร้านนี้เปิดไฟล์สำหรับผลิตได้ตอนนี้ */ files: boolean } | null;
   campaign: CampaignView | null;
 }
 /** คู่ร่วมงานที่ร้านยืนยันแล้ว covers คือภาพปกงานล่าสุดไม่เกิน 3 ภาพ */

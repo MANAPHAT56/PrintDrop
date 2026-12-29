@@ -15,7 +15,7 @@
 | Backend | NestJS 12 | เลือกที่ deploy |
 | Database | Prisma 7 กับ PostgreSQL 17 ในเครื่อง | สร้าง Supabase แล้วเปลี่ยน `DATABASE_URL` |
 | Auth | API ตรวจ JWT และ Role มีโค้ดตรวจของ Supabase แต่ยังไม่ได้ลองกับโปรเจกต์จริง ในเครื่องใช้ login จำลอง | หน้าสมัครและ login ของ Supabase |
-| ไฟล์ | รูปและวิดีโอสาธารณะเก็บในเครื่อง (`ImageStorage`, `VideoStorage`) | R2, ไฟล์ STL, NDA, signed URL และ log |
+| ไฟล์ | รูปและวิดีโอสาธารณะเก็บในเครื่อง (`ImageStorage`, `VideoStorage`) และไฟล์ผลิตส่วนตัว (`ProductionStorage`) พร้อมข้อตกลงและประวัติการโหลด | R2 และ signed URL |
 | ชำระเงิน | MockPaymentProvider | ผู้ให้บริการจริงและ endpoint รับ webhook |
 | ป้องกันเว็บ | ยังไม่มี rate limiting | WAF, rate limiting, Turnstile |
 
@@ -35,7 +35,7 @@
 - Turnstile: สมัครสมาชิก login รายงาน และฟอร์มติดต่อ
 
 ## โมดูล NestJS
-auth, designs, shops, campaigns, orders, payments, reviews, files, reports, clips, premium
+auth, designs, shops, campaigns, orders, payments, reviews, files, reports, clips, production, premium
 (users อยู่ใน auth และโปรไฟล์อยู่ใน designs ส่วน quotes อยู่ใน shops)
 
 ## ชำระเงินจำลอง
@@ -90,6 +90,14 @@ auth, designs, shops, campaigns, orders, payments, reviews, files, reports, clip
 - เบราว์เซอร์อัปโหลดผ่าน `/videos/upload` ของเว็บ ซึ่งส่งต่อให้ API โดยไม่เก็บทั้งไฟล์ในหน่วยความจำ ถ้า deploy บน Cloudflare ต้องตรวจขีดจำกัดขนาดคำขอก่อน หรือเปลี่ยนเป็นอัปโหลดตรงเข้า R2
 - `GET /files/videos/:key` รองรับการขอทีละช่วง ลิงก์ไฟล์เป็นสาธารณะแบบเดียวกับภาพ คลิปที่ลบหรือถูกซ่อนหายจากทุกหน้าแต่ไฟล์ยังเก็บไว้
 - ขีดจำกัดอยู่ที่ `MAX_CLIP_*` ใน `packages/shared`
+
+## ไฟล์สำหรับผลิต
+- `ProductionFile` เก็บใน `UPLOAD_DIR/production` แยกจาก `PrivateFile` ซึ่งเปิดสาธารณะเมื่อโพสต์ผ่านการตรวจ ห้ามรวมกัน
+- `GET /production/:designId` เจ้าของได้ไฟล์ ร้านที่เปิดให้ และประวัติ ร้านที่มีสิทธิ์ได้เฉพาะไฟล์ คนอื่นได้ 404
+- สิทธิ์ของร้านคำนวณใหม่ทุกครั้งใน `openTo`: ขั้น PLANNING ดู `Quote.filesSharedAt` (`PUT`/`DELETE /production/quotes/:id`) หลังเปิดจองดูร้านของแคมเปญเท่านั้น จนถึงสถานะ SHIPPING
+- `POST /production/:designId/accept` เก็บสำเนาข้อความใน `ProductionAgreement` แก้ `PRODUCTION_TERMS` แล้วร้านที่ยอมรับไปก่อนไม่ต้องยอมรับใหม่
+- `GET /production/files/:id` จดลง `ProductionDownload` ก่อนส่งไฟล์ให้ร้าน ลบไฟล์แล้วแถวยังอยู่เพื่อเก็บประวัติ
+- ตรวจนามสกุลกับเนื้อไฟล์เบื้องต้นเท่านั้น ยังไม่ได้ตรวจว่าแบบพิมพ์ได้จริงหรือสแกนไวรัส
 
 ## สมัครเปิดร้าน
 - `GET`/`PUT /shops/application` เฉพาะผู้ซื้อ เก็บในตาราง `Shop` ที่ `verified = false` ส่งใหม่แล้ว `revision` เพิ่มและล้าง `rejection`
