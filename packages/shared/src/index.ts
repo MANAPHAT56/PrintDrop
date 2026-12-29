@@ -31,6 +31,7 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
 export const COUNTED_ORDER_STATUSES = ['PAID', 'REFUND_REQUESTED'] as const satisfies readonly OrderStatus[];
 
 export const CATEGORIES = ['ฟิกเกอร์', 'ของสะสม', 'ของตั้งโต๊ะ'] as const;
+export const SHOP_TYPES = ['Resin', 'FDM', 'Resin / FDM'] as const;
 export const SHARE_CHANNELS = ['copy', 'line', 'facebook', 'x', 'device', 'story'] as const;
 export const REPORT_REASONS = { SPAM: 'สแปม', COPYRIGHT: 'ละเมิดลิขสิทธิ์', IMPERSONATION: 'แอบอ้างตัวตน' } as const;
 
@@ -120,10 +121,18 @@ export const shopProfileInput = z.object({
   website: contact('ลิงก์เว็บไซต์ไม่ถูกต้อง', websiteLink),
   phone: contact('เบอร์โทรไม่ถูกต้อง', (v) => (!v || (/^\+?[\d\s-]+$/.test(v) && /^\d{9,15}$/.test(v.replace(/\D/g, ''))) ? v : null)),
 });
+/** ใบสมัครเปิดร้าน ต้องมีช่องทางติดต่ออย่างน้อยหนึ่งช่องให้ทีมงานตรวจสอบ */
+export const shopApplicationInput = shopProfileInput.extend({ name: text(60), type: z.enum(SHOP_TYPES), agreed: z.literal(true) })
+  .refine((v) => v.facebook || v.instagram || v.line || v.website || v.phone, 'ใส่ช่องทางติดต่ออย่างน้อยหนึ่งช่อง');
+export const moderateShopInput = z.discriminatedUnion('approve', [
+  z.object({ approve: z.literal(true), revision: z.number().int().min(0) }),
+  z.object({ approve: z.literal(false), revision: z.number().int().min(0), reason: text(300) }),
+]);
 
 // รูปแบบข้อมูลที่ API ส่งให้หน้าเว็บ
 export interface ShopSummary { id: string; name: string; type: string; material: string; leadDays: number; average: number; reviews: number; jobs: number; rankScore: number }
 export type ShopProfile = z.output<typeof shopProfileInput>;
+export interface ShopApplication extends ShopProfile { id: string; name: string; type: string; rejection: string | null; revision: number; submittedAt: string }
 export interface ShopDetail extends ShopSummary, Omit<ShopProfile, 'material' | 'leadDays'> { reviewList: { id: string; score: number; text: string; author: string; design: string }[] }
 export interface CampaignView { id: string; priceSatang: number; goal: number; paid: number; closesAt: string; open: boolean; shop: { id: string; name: string }; leadDays: number;
   /** ผู้ที่เปิดดูเป็นร้านที่ผลิตงานนี้ จึงจองและรีวิวไม่ได้ */

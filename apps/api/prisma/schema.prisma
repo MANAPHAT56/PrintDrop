@@ -94,6 +94,12 @@ model Shop {
   material    String
   leadDays    Int
   verified    Boolean              @default(false)
+  /// เหตุผลที่ทีมงานไม่อนุมัติใบสมัครล่าสุด
+  rejection   String?
+  /// เพิ่มทุกครั้งที่ส่งใบสมัครใหม่
+  revision    Int                  @default(0)
+  /// เวลาที่ส่งใบสมัครและยอมรับข้อตกลงล่าสุด
+  submittedAt DateTime             @default(now())
   description String               @default("")
   facebook    String               @default("")
   instagram   String               @default("")

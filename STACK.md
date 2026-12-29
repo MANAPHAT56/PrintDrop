@@ -20,7 +20,7 @@
 | ป้องกันเว็บ | ยังไม่มี rate limiting | WAF, rate limiting, Turnstile |
 
 - Role เชื่อจากตาราง `User` เท่านั้น ไม่เชื่อ metadata ใน JWT
-- ผู้ใช้เปลี่ยนบทบาทเองได้ทางเดียวคือ ผู้ซื้อเป็นดีไซเนอร์ (`POST /me/designer`) ดีไซเนอร์มีสิทธิ์ของผู้ซื้อครบ
+- ผู้ซื้อเป็นดีไซเนอร์ได้เอง (`POST /me/designer`) ดีไซเนอร์มีสิทธิ์ของผู้ซื้อครบ ส่วนการเป็นร้านต้องให้ทีมงานอนุมัติใบสมัคร
 - API ไม่ยอมเปิดเมื่อ `NODE_ENV=production` แล้วยังเปิด login หรือการจ่ายเงินจำลอง และเมื่อไม่เปิดการจ่ายเงินจำลองจะไม่รับจอง
 
 ## Docker
@@ -71,6 +71,11 @@ auth, designs, shops, campaigns, orders, payments, reviews, files
 - แก้แล้ว `moderation` กลับเป็น PENDING และ `revision` เพิ่ม ทีมงานต้องส่ง `revision` ที่เห็นตอนตรวจ
 - ลบคือเปลี่ยน `moderation` เป็น REMOVED ข้อมูลและไฟล์ภาพยังอยู่เป็นหลักฐาน
 - `GET /designs/mine?page=` หน้าละ 5 รายการ
+
+## สมัครเปิดร้าน
+- `GET`/`PUT /shops/application` เฉพาะผู้ซื้อ เก็บในตาราง `Shop` ที่ `verified = false` ส่งใหม่แล้ว `revision` เพิ่มและล้าง `rejection`
+- `GET /shops/applications` และ `POST /shops/:id/moderate` เฉพาะทีมงาน ต้องส่ง `revision` ที่เห็นตอนตรวจ อนุมัติแล้วเปลี่ยน role เป็น SHOP ใน transaction เดียวกัน
+- มีใบสมัครรอตรวจอยู่จะเปลี่ยนเป็นดีไซเนอร์ไม่ได้
 
 ## หน้าร้านผลิต
 - `GET /shops/:id` เปิดเฉพาะร้านที่ยืนยันแล้ว และส่งข้อมูลเหมือนกันทุกบทบาท

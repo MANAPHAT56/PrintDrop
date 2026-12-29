@@ -348,3 +348,37 @@ test('จัดส่ง: เฉพาะร้านเจ้าของงา
   assert.ok((await list()).body.items.every((x: { address: unknown }) => x.address === null), 'ส่งมอบแล้วต้องไม่เห็นที่อยู่');
   assert.equal((await ship(a.id)).status, 409);
 });
+
+test('สมัครเปิดร้าน: เป็นผู้ซื้อจนกว่าจะอนุมัติ ไม่ผ่านแล้วแก้ส่งใหม่ได้ และอนุมัติฉบับเก่าไม่ได้', async () => {
+  const who = demoId(150), form = { name: 'ร้านทดสอบสมัคร', type: 'FDM', description: '', material: 'PLA', leadDays: 14, facebook: '', instagram: '', line: '', website: '', phone: '081-234-5678', agreed: true };
+  const apply = (as: string | null, extra = {}) => t.call(as, 'PUT', '/shops/application', { ...form, ...extra }), mine = () => t.call(who, 'GET', '/shops/application'), role = async () => (await t.call(who, 'GET', '/me')).body.role;
+  for (const [as, code] of [[null, 401], [DEMO.mali, 403], [DEMO.layerlab, 403], [DEMO.admin, 403]] as const) assert.equal((await apply(as)).status, code);
+  assert.equal((await mine()).status, 404);
+  for (const bad of [{ agreed: false }, { phone: '' }, { type: 'SLS' }, { name: ' ' }, { website: 'javascript:alert(1)' }]) assert.equal((await apply(who, bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await apply(who, { name: 'layerlab' })).status, 409, 'ใช้ชื่อซ้ำร้านที่เปิดแล้วไม่ได้');
+  assert.equal((await apply(who, { verified: true, revision: 9 })).status, 204);
+  const { id, revision } = (await mine()).body, moderate = (body: unknown, as: string | null = DEMO.admin) => t.call(as, 'POST', `/shops/${id}/moderate`, body);
+  assert.equal(revision, 0); assert.equal(await role(), 'BUYER');
+  assert.equal((await t.call(null, 'GET', `/shops/${id}`)).status, 404, 'ก่อนอนุมัติคนอื่นต้องไม่เห็น');
+  assert.equal((await t.call(who, 'GET', '/shops/applications')).status, 403); assert.equal((await moderate({ approve: true, revision: 0 }, who)).status, 403);
+  assert.ok((await t.call(DEMO.admin, 'GET', '/shops/applications')).body.some((s: { id: string }) => s.id === id));
+  assert.equal((await t.call(who, 'POST', '/me/designer', { bio: '' })).status, 409, 'รอตรวจอยู่เปลี่ยนเป็นดีไซเนอร์ไม่ได้');
+
+  assert.equal((await moderate({ approve: false, revision: 0 })).status, 400, 'ต้องบอกเหตุผล');
+  assert.equal((await moderate({ approve: false, revision: 0, reason: 'ติดต่อไม่ได้' })).status, 204);
+  assert.equal((await mine()).body.rejection, 'ติดต่อไม่ได้'); assert.equal(await role(), 'BUYER');
+  assert.equal((await moderate({ approve: true, revision: 0 })).status, 409, 'ไม่ผ่านแล้วต้องรอส่งใหม่');
+  assert.equal((await apply(who, { name: 'ร้านแก้แล้ว' })).status, 204);
+  assert.equal((await moderate({ approve: true, revision: 0 })).status, 409, 'อนุมัติฉบับก่อนแก้ไม่ได้');
+  assert.equal((await moderate({ approve: true, revision: 1 })).status, 204);
+  assert.equal(await role(), 'SHOP'); assert.equal((await t.call(null, 'GET', `/shops/${id}`)).body.name, 'ร้านแก้แล้ว');
+  assert.equal((await t.call(who, 'GET', '/shops/mine')).body.verified, true);
+  assert.equal((await apply(who)).status, 403); assert.equal((await moderate({ approve: false, revision: 1, reason: 'x' })).status, 409, 'ร้านที่เปิดแล้วต้องไม่ถูกปิดทางนี้');
+  // ไม่ผ่านแล้วเลือกเป็นดีไซเนอร์แทนได้ และอนุมัติร้านย้อนหลังไม่ได้
+  const other = demoId(151); await apply(other, { name: 'ร้านสอง' }); const second = (await t.call(other, 'GET', '/shops/application')).body.id;
+  await t.call(DEMO.admin, 'POST', `/shops/${second}/moderate`, { approve: false, revision: 0, reason: 'x' });
+  assert.equal((await t.call(other, 'POST', '/me/designer', { bio: '' })).status, 204);
+  await t.db.shop.update({ where: { id: second }, data: { rejection: null } });
+  assert.equal((await t.call(DEMO.admin, 'POST', `/shops/${second}/moderate`, { approve: true, revision: 0 })).status, 409);
+  assert.equal((await t.db.shop.findUniqueOrThrow({ where: { id: second } })).verified, false, 'ต้องย้อนกลับทั้งรายการ');
+});

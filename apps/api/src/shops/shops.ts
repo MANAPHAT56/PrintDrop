@@ -1,11 +1,12 @@
 import { Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
-import { canShowProductionInterest, type Me, quoteInput, type ShopDetail, type ShopProfile, shopProfileInput, type ShopSummary, weightedScore } from '@printdrop/shared';
+import { canShowProductionInterest, type Me, moderateShopInput, quoteInput, type ShopApplication, shopApplicationInput, type ShopDetail, type ShopProfile, shopProfileInput, type ShopSummary, weightedScore } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
 import { isUniqueViolation, PrismaService } from '../common/prisma.service.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 
 const profile = { description: true, material: true, leadDays: true, facebook: true, instagram: true, line: true, website: true, phone: true } as const;
+const application = { id: true, name: true, type: true, rejection: true, revision: true, submittedAt: true, ...profile } as const;
 
 @Injectable()
 export class ShopsService {
@@ -33,7 +34,30 @@ export class ShopsService {
     return shop;
   }
   async update(input: ShopProfile, user: Me) { if (!(await this.db.shop.updateMany({ where: { ownerId: user.id }, data: input })).count) throw new NotFoundException('บัญชีนี้ยังไม่มีร้าน'); }
-  async verify(id: string) { if (!(await this.db.shop.updateMany({ where: { id }, data: { verified: true } })).count) throw new NotFoundException('ไม่พบร้านนี้'); }
+  /** ผู้ซื้อส่งหรือแก้ใบสมัคร บัญชียังเป็นผู้ซื้อจนกว่าทีมงานจะอนุมัติ */
+  async apply({ agreed: _, ...input }: z.infer<typeof shopApplicationInput>, user: Me) {
+    if (await this.db.shop.count({ where: { verified: true, name: { equals: input.name, mode: 'insensitive' } } })) throw new ConflictException('มีร้านชื่อนี้แล้ว');
+    const { count } = await this.db.shop.updateMany({ where: { ownerId: user.id, verified: false }, data: { ...input, rejection: null, submittedAt: new Date(), revision: { increment: 1 } } });
+    if (count) return;
+    try { await this.db.shop.create({ data: { ...input, ownerId: user.id } }); }
+    catch (e) { if (isUniqueViolation(e)) throw new ConflictException('คุณส่งใบสมัครแล้ว โหลดหน้าใหม่'); throw e; }
+  }
+  async application(user: Me): Promise<ShopApplication> {
+    const s = await this.db.shop.findUnique({ where: { ownerId: user.id }, select: application });
+    if (!s) throw new NotFoundException('ยังไม่มีใบสมัคร');
+    return { ...s, submittedAt: s.submittedAt.toISOString() };
+  }
+  applications() { return this.db.shop.findMany({ where: { verified: false, rejection: null }, select: { ...application, owner: { select: { name: true } } }, orderBy: { submittedAt: 'asc' }, take: 100 }); }
+  /** อนุมัติแล้วบัญชีเจ้าของเปลี่ยนเป็นร้านในคราวเดียวกัน */
+  async moderate(id: string, input: z.infer<typeof moderateShopInput>) {
+    await this.db.$transaction(async (tx) => {
+      const { count } = await tx.shop.updateMany({ where: { id, verified: false, rejection: null, revision: input.revision }, data: input.approve ? { verified: true } : { rejection: input.reason } });
+      if (!count) throw new ConflictException('ใบสมัครนี้ตรวจไปแล้วหรือเพิ่งถูกแก้ไข โหลดหน้าใหม่แล้วตรวจอีกครั้ง');
+      if (!input.approve) return;
+      const owner = await tx.user.updateMany({ where: { shop: { id }, role: { in: ['BUYER', 'SHOP'] } }, data: { role: 'SHOP' } });
+      if (!owner.count) throw new ConflictException('บัญชีนี้เปลี่ยนเป็นบทบาทอื่นแล้ว เปิดร้านไม่ได้');
+    });
+  }
   /** ถอนได้เสมอ แต่กดสนใจได้เฉพาะก่อนถึงขั้นหาร้านผลิต */
   async interest(designId: string, user: Me, on: boolean) {
     const shop = await this.db.shop.findUnique({ where: { ownerId: user.id } });
@@ -59,8 +83,11 @@ export class ShopsController {
   @Get('shops') list() { return this.shops.list(); }
   @Get('shops/mine') @Auth('SHOP') mine(@User() user: Me) { return this.shops.mine(user); }
   @Put('shops/mine') @HttpCode(204) @Auth('SHOP') update(@Body(new ZodPipe(shopProfileInput)) b: ShopProfile, @User() user: Me) { return this.shops.update(b, user); }
+  @Get('shops/application') @Auth('BUYER') application(@User() user: Me) { return this.shops.application(user); }
+  @Put('shops/application') @HttpCode(204) @Auth('BUYER') apply(@Body(new ZodPipe(shopApplicationInput)) b: z.infer<typeof shopApplicationInput>, @User() user: Me) { return this.shops.apply(b, user); }
+  @Get('shops/applications') @Auth('ADMIN') applications() { return this.shops.applications(); }
   @Get('shops/:id') detail(@Param('id', ParseUUIDPipe) id: string) { return this.shops.detail(id); }
-  @Post('shops/:id/verify') @HttpCode(204) @Auth('ADMIN') verify(@Param('id', ParseUUIDPipe) id: string) { return this.shops.verify(id); }
+  @Post('shops/:id/moderate') @HttpCode(204) @Auth('ADMIN') moderate(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(moderateShopInput)) b: z.infer<typeof moderateShopInput>) { return this.shops.moderate(id, b); }
   @Put('designs/:id/production-interest') @HttpCode(204) @Auth('SHOP') want(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.shops.interest(id, user, true); }
   @Delete('designs/:id/production-interest') @HttpCode(204) @Auth('SHOP') unwant(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.shops.interest(id, user, false); }
   @Post('designs/:id/quotes') @Auth('SHOP') quote(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(quoteInput)) b: z.infer<typeof quoteInput>, @User() user: Me) { return this.shops.quote(id, b, user); }

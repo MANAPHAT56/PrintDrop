@@ -2,13 +2,13 @@ import { type DesignCard, type DesignStatus, SHOP_NEXT, type ShopProfile } from 
 import Link from 'next/link';
 import { Badge, DesignBadge, Panel } from '@/components/ui';
 import { ActionForm } from '@/components/ui/action-form';
+import { ShopFields } from '@/features/shops/shop-fields';
 import { QuoteForm } from '@/features/shops/shop-actions';
 import { advanceCampaign, updateShop } from '@/lib/actions';
 import { api } from '@/lib/api';
 
 interface Job { id: string; goal: number; paid: number; toShip: number; shipped: number; design: { slug: string; name: string; status: DesignStatus } }
 interface MyShop extends ShopProfile { id: string; name: string; type: string; verified: boolean }
-const contacts = [['facebook', 'Facebook', 'ลิงก์หรือชื่อเพจ'], ['instagram', 'Instagram', 'ลิงก์หรือ @ชื่อบัญชี'], ['line', 'LINE', 'ลิงก์ หรือ LINE ID เช่น @ชื่อร้าน'], ['website', 'เว็บไซต์', 'เช่น example.com'], ['phone', 'เบอร์โทร', 'เช่น 081-234-5678']] as const;
 export async function ShopStudio() {
   const [shop, jobs, wanted] = await Promise.all([api<MyShop>('/shops/mine'), api<Job[]>('/campaigns/mine'), api<{ items: DesignCard[] }>('/designs?status=PLANNING&sort=interests')]);
   return (
@@ -18,8 +18,7 @@ export async function ShopStudio() {
       <div id="shop-profile"><Panel title="ข้อมูลหน้าร้าน">
         <p className="mb-4 text-sm text-gray">{shop.verified ? <Link className="link" href={`/shops/${shop.id}`}>ดูหน้าร้านที่ทุกคนเห็น</Link> : 'หน้าร้านจะเปิดให้คนอื่นเห็นหลังทีมงานยืนยันร้าน'} · ชื่อร้าน ({shop.name}) และระบบพิมพ์ ({shop.type}) ต้องให้ทีมงานแก้</p>
         <ActionForm action={updateShop} submit="บันทึกข้อมูลร้าน">
-          <label>รายละเอียดร้าน<textarea name="description" maxLength={1000} rows={4} defaultValue={shop.description} /></label><label>วัสดุ<input name="material" required maxLength={100} defaultValue={shop.material} /></label><label>ระยะเวลาผลิตโดยประมาณ (วัน)<input name="leadDays" type="number" min="1" max="365" required defaultValue={shop.leadDays} /></label>
-          <fieldset className="grid gap-4"><legend className="mb-2 font-semibold">ช่องทางติดต่อ (เว้นว่างได้ ทุกคนมองเห็น)</legend>{contacts.map(([name, label, hint]) => <label key={name}>{label}<input name={name} type={name === 'phone' ? 'tel' : 'text'} maxLength={200} defaultValue={shop[name]} placeholder={hint} /></label>)}</fieldset>
+          <ShopFields shop={shop} contactNote="ช่องทางติดต่อ (เว้นว่างได้ ทุกคนมองเห็น)" />
         </ActionForm></Panel></div>
     </>
   );
