@@ -12,6 +12,7 @@ export async function DesignerStudio({ page: requested }: { page: number }) {
   const { items: mine, page, pages, total } = await api<{ items: Mine[]; page: number; pages: number; total: number }>(`/designs/mine?page=${requested}`);
   return (
     <>
+      <Link className="btn-alt mt-4" href="/studio/videos">วิดีโอของฉัน</Link>
       <Panel title={`สถานะผลงาน (${total})`}><ul className="divide-y divide-line">{mine.map((d) => { const next = DESIGNER_NEXT[d.status]; return (
         <li key={d.id} className="py-4"><div className="flex flex-wrap items-center gap-3"><Link className="link w-full font-semibold sm:w-auto sm:flex-1" href={`/designs/${d.slug}`}>{d.name}</Link>{d.moderation === 'APPROVED' ? <DesignBadge status={d.status} /> : <Badge tone={d.moderation === 'PENDING' ? 'warn' : 'bad'}>{d.moderation === 'PENDING' ? 'รอตรวจ' : d.hiddenReason ? 'ถูกซ่อน' : 'ไม่ผ่านการตรวจ'}</Badge>}
           {d.moderation === 'APPROVED' && next && <ActionForm action={advanceDesign} className="" fields={{ id: d.id }} tone="btn-alt" submit={`ไปขั้น${DESIGN_STATUS_LABEL[next]}`} />}

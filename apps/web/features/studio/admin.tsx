@@ -1,9 +1,10 @@
-import type { AdminOrders, AttachedFile, DesignCard, PremiumPostView, PremiumStats, ReportedItem, ShopApplication, ShopSummary } from '@printdrop/shared';
+import type { AdminOrders, AttachedFile, DesignCard, PendingClip, PremiumPostView, PremiumStats, ReportedItem, ShopApplication, ShopSummary } from '@printdrop/shared';
 import Link from 'next/link';
 import { Meter, Panel } from '@/components/ui';
 import { Attachments } from '@/components/ui/attachments';
 import { Gallery } from '@/components/ui/gallery';
 import { ActionForm } from '@/components/ui/action-form';
+import { ClipReview } from '@/features/clips/clip-review';
 import { OrderRows } from '@/features/studio/order-rows';
 import { RejectPremium } from '@/features/premium/reject-premium';
 import { typeText, TypeFields } from '@/features/shops/type-fields';
@@ -18,11 +19,12 @@ interface Refund { id: string; number: number; amountSatang: number; refundReaso
 type Applicant = ShopApplication & { owner: { name: string } };
 const links = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['line', 'LINE'], ['website', 'เว็บไซต์']] as const;
 export async function AdminStudio() {
-  const [pending, open, refunds, shops, reports, orders, premium, stats, active] = await Promise.all([api<Pending[]>('/designs/pending'), api<{ items: DesignCard[] }>('/designs?status=PREORDER'), api<Refund[]>('/orders/refund-requests'), api<Applicant[]>('/shops/applications'), api<ReportedItem[]>('/reports'), api<AdminOrders>('/orders/all'), premiumOn ? api<PremiumPostView[]>('/premium/posts/pending') : [], premiumOn ? api<PremiumStats[]>('/premium/stats') : [], api<ShopSummary[]>('/shops')]);
+  const [pending, open, refunds, shops, reports, orders, premium, stats, active, clips] = await Promise.all([api<Pending[]>('/designs/pending'), api<{ items: DesignCard[] }>('/designs?status=PREORDER'), api<Refund[]>('/orders/refund-requests'), api<Applicant[]>('/shops/applications'), api<ReportedItem[]>('/reports'), api<AdminOrders>('/orders/all'), premiumOn ? api<PremiumPostView[]>('/premium/posts/pending') : [], premiumOn ? api<PremiumStats[]>('/premium/stats') : [], api<ShopSummary[]>('/shops'), api<PendingClip[]>('/clips/pending')]);
   return (
     <>
       <Link className="btn-alt mt-4" href="/studio/orders">คำสั่งซื้อทั้งหมด ({orders.total})</Link>
       <Panel title={`ผลงานรอตรวจ (${pending.length})`}>{pending.map((d) => <div key={d.id} className="flex flex-wrap items-center gap-4 border-b border-line py-3"><div className="w-52"><Gallery images={[d.imageUrl, ...d.moreImages]} name={d.name} className="aspect-square rounded-field" /></div><div className="min-w-48 flex-1 wrap-anywhere"><p><b>{d.name}</b> โดย {d.designer.name}<br /><small className="text-gray">{d.description}</small>{d.sizes.length > 0 && <><br /><small>ไซซ์: {d.sizes.join(', ')}</small></>}</p><Attachments files={d.files} links={d.links} /></div><ActionForm action={moderate} className="" fields={{ id: d.id, revision: String(d.revision), approve: '1' }} submit="อนุมัติขึ้นฟีด" /><ActionForm action={moderate} className="" fields={{ id: d.id, revision: String(d.revision), approve: '0' }} tone="btn-bad" submit="ไม่อนุมัติ" /></div>)}{!pending.length && <p className="text-gray">ไม่มีผลงานรอตรวจ</p>}</Panel>
+      <ClipReview items={clips} />
       {premiumOn && <div id="premium"><Panel title={`ของพรีเมียมรอตรวจ (${premium.length})`}>{premium.map((p) => <div key={p.id} className="flex flex-wrap items-start gap-4 border-b border-line py-3"><div className="w-52"><Gallery images={p.images} name={p.title} className="aspect-square rounded-field" /></div><div className="min-w-48 flex-1 wrap-anywhere"><p><b>{p.title}</b> โดย {p.shop.name}<br /><small className="text-gray">{p.category} · {p.technique} · {p.description}</small></p><Attachments files={p.files} links={p.links} /></div><ActionForm action={moderatePremium} className="" fields={{ id: p.id, revision: String(p.revision), approve: '1' }} submit="อนุมัติ" label={`อนุมัติ ${p.title}`} /><RejectPremium p={p} /></div>)}{!premium.length && <p className="text-gray">ไม่มีผลงานรอตรวจ</p>}</Panel></div>}
       <Reports items={reports} />
       <Panel title={`ร้านรอตรวจ (${shops.length})`}>{shops.map((s) => <div key={s.id} className="grid gap-3 border-b border-line py-4 wrap-anywhere">

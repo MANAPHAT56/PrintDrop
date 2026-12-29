@@ -57,6 +57,12 @@ export class DesignsService {
     }));
   }
 
+  /** ผลงานที่เผยแพร่แล้วตาม id ใช้แสดงสินค้าบนวิดีโอ */
+  async approvedCards(ids: string[], user?: Me) {
+    const rows = await this.db.design.findMany({ where: { id: { in: ids }, moderation: 'APPROVED' }, include });
+    return new Map((await this.cards(rows, user)).map((d) => [d.id, d]));
+  }
+
   async list(q: z.infer<typeof listDesignsQuery>, user?: Me) {
     if (q.following && !user) throw new UnauthorizedException('กรุณาเข้าสู่ระบบ');
     const count = (table: 'Like' | 'Interest', extra = Prisma.empty) => Prisma.sql`(SELECT count(*) FROM ${Prisma.raw(`"${table}"`)} x WHERE x."designId" = d.id ${extra}) DESC,`;

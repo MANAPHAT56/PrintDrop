@@ -15,7 +15,7 @@
 | Backend | NestJS 12 | เลือกที่ deploy |
 | Database | Prisma 7 กับ PostgreSQL 17 ในเครื่อง | สร้าง Supabase แล้วเปลี่ยน `DATABASE_URL` |
 | Auth | API ตรวจ JWT และ Role มีโค้ดตรวจของ Supabase แต่ยังไม่ได้ลองกับโปรเจกต์จริง ในเครื่องใช้ login จำลอง | หน้าสมัครและ login ของ Supabase |
-| ไฟล์ | รูปสาธารณะเก็บในเครื่อง (`ImageStorage`) | R2, ไฟล์ STL, NDA, signed URL และ log |
+| ไฟล์ | รูปและวิดีโอสาธารณะเก็บในเครื่อง (`ImageStorage`, `VideoStorage`) | R2, ไฟล์ STL, NDA, signed URL และ log |
 | ชำระเงิน | MockPaymentProvider | ผู้ให้บริการจริงและ endpoint รับ webhook |
 | ป้องกันเว็บ | ยังไม่มี rate limiting | WAF, rate limiting, Turnstile |
 
@@ -35,7 +35,7 @@
 - Turnstile: สมัครสมาชิก login รายงาน และฟอร์มติดต่อ
 
 ## โมดูล NestJS
-auth, designs, shops, campaigns, orders, payments, reviews, files, reports, premium
+auth, designs, shops, campaigns, orders, payments, reviews, files, reports, clips, premium
 (users อยู่ใน auth และโปรไฟล์อยู่ใน designs ส่วน quotes อยู่ใน shops)
 
 ## ชำระเงินจำลอง
@@ -79,9 +79,17 @@ auth, designs, shops, campaigns, orders, payments, reviews, files, reports, prem
 
 ## รายงาน
 - `POST /reports` ทุกบัญชี รายงานซ้ำรายการเดิมไม่ได้ ส่วน `GET /reports` เฉพาะทีมงาน รวมตามโพสต์หรือความคิดเห็น
-- `POST /reports/{designs,comments}/:id/dismiss` ต้องส่ง `before` (เวลารายงานล่าสุดที่เห็น) รายงานที่มาทีหลังยังรอตรวจ
+- `POST /reports/{designs,comments,clips}/:id/dismiss` ต้องส่ง `before` (เวลารายงานล่าสุดที่เห็น) รายงานที่มาทีหลังยังรอตรวจ
 - `POST /reports/designs/:id/hide` ใช้ได้เฉพาะสถานะใน `HIDEABLE_STATUSES` เปลี่ยน `moderation` เป็น REJECTED และเก็บ `hiddenReason` ซึ่งล้างเมื่อเจ้าของแก้โพสต์
 - `POST /reports/comments/:id/hide` ตั้ง `deletedAt` ผลและผู้ตรวจเก็บใน `Report`
+
+## วิดีโอสั้น
+- `Clip` แยกจาก `Design` ผูกกันด้วย `Clip.designId` ไลค์อยู่ใน `ClipLike` ส่วน `Comment` `Share` และ `Report` ใช้ตารางเดียวกับผลงาน โดยผูกได้อย่างใดอย่างหนึ่ง (มี CHECK ในฐานข้อมูล)
+- `GET /clips?following=1&designId=&designerId=&page=` หน้าละ 6 คลิป ฟีดแนะนำเรียงตามไลค์ใน 7 วัน ผลงานที่ยังไม่ผ่านการตรวจหรือถูกซ่อนไม่ส่งมากับวิดีโอ
+- `POST /clips` ส่งไฟล์กับคำบรรยายพร้อมกัน API ตรวจชนิด การเข้ารหัส และความยาวจากเนื้อไฟล์ (`clips/video.ts`) รับ MP4 ที่เป็น H.264, AV1 หรือ VP9 ไม่รับ HEVC และ MOV เพราะบางเครื่องเปิดไม่ได้ ยังไม่มีการแปลงไฟล์
+- เบราว์เซอร์อัปโหลดผ่าน `/videos/upload` ของเว็บ ซึ่งส่งต่อให้ API โดยไม่เก็บทั้งไฟล์ในหน่วยความจำ ถ้า deploy บน Cloudflare ต้องตรวจขีดจำกัดขนาดคำขอก่อน หรือเปลี่ยนเป็นอัปโหลดตรงเข้า R2
+- `GET /files/videos/:key` รองรับการขอทีละช่วง ลิงก์ไฟล์เป็นสาธารณะแบบเดียวกับภาพ คลิปที่ลบหรือถูกซ่อนหายจากทุกหน้าแต่ไฟล์ยังเก็บไว้
+- ขีดจำกัดอยู่ที่ `MAX_CLIP_*` ใน `packages/shared`
 
 ## สมัครเปิดร้าน
 - `GET`/`PUT /shops/application` เฉพาะผู้ซื้อ เก็บในตาราง `Shop` ที่ `verified = false` ส่งใหม่แล้ว `revision` เพิ่มและล้าง `rejection`

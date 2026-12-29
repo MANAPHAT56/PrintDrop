@@ -94,6 +94,8 @@ model User {
   partnerships    PartnershipEvent[]
   premiumRequests PremiumRequest[]
   privateFiles    PrivateFile[]
+  clips           Clip[]
+  clipLikes       ClipLike[]
 }
 
 /// ถ้วยคำนวณจากข้อมูลจริงเสมอ ตารางนี้เก็บเฉพาะถ้วยที่ทีมงานถอน
@@ -187,9 +189,46 @@ model Design {
   quotes         Quote[]
   campaign       Campaign?
   shopInterests  ProductionInterest[]
+  clips          Clip[]
 
   @@index([moderation, status, createdAt])
   @@index([designerId])
+}
+
+/// วิดีโอสั้น ยอดจองและสนใจซื้ออยู่ที่ผลงานที่ผูกไว้
+model Clip {
+  id         String     @id @default(uuid()) @db.Uuid
+  designerId String     @db.Uuid
+  designId   String?    @db.Uuid
+  videoUrl   String
+  caption    String
+  moderation Moderation @default(PENDING)
+  /// เพิ่มทุกครั้งที่เจ้าของแก้คำบรรยาย
+  revision   Int        @default(0)
+  /// เหตุผลที่ทีมงานไม่อนุมัติหรือซ่อน เจ้าของเห็นข้อความนี้
+  rejection  String?
+  createdAt  DateTime   @default(now())
+  designer   User       @relation(fields: [designerId], references: [id])
+  design     Design?    @relation(fields: [designId], references: [id])
+  likes      ClipLike[]
+  shares     Share[]
+  comments   Comment[]
+  reports    Report[]
+
+  @@index([moderation, createdAt])
+  @@index([designerId, createdAt])
+  @@index([designId])
+}
+
+model ClipLike {
+  userId    String   @db.Uuid
+  clipId    String   @db.Uuid
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+  clip      Clip     @relation(fields: [clipId], references: [id])
+
+  @@id([userId, clipId])
+  @@index([clipId])
 }
 
 /// หนึ่งไลค์ต่อหนึ่งบัญชี
@@ -228,14 +267,18 @@ model ProductionInterest {
   @@index([designId])
 }
 
+/// ของผลงานหรือวิดีโออย่างใดอย่างหนึ่ง
 model Share {
   id        String   @id @default(uuid()) @db.Uuid
-  designId  String   @db.Uuid
+  designId  String?  @db.Uuid
+  clipId    String?  @db.Uuid
   channel   String
   createdAt DateTime @default(now())
-  design    Design   @relation(fields: [designId], references: [id])
+  design    Design?  @relation(fields: [designId], references: [id])
+  clip      Clip?    @relation(fields: [clipId], references: [id])
 
   @@index([designId])
+  @@index([clipId])
 }
 
 model Follow {
@@ -248,18 +291,22 @@ model Follow {
   @@index([designerId])
 }
 
+/// ของผลงานหรือวิดีโออย่างใดอย่างหนึ่ง
 model Comment {
   id        String    @id @default(uuid()) @db.Uuid
-  designId  String    @db.Uuid
+  designId  String?   @db.Uuid
+  clipId    String?   @db.Uuid
   authorId  String    @db.Uuid
   text      String
   deletedAt DateTime?
   createdAt DateTime  @default(now())
-  design    Design    @relation(fields: [designId], references: [id])
+  design    Design?   @relation(fields: [designId], references: [id])
+  clip      Clip?     @relation(fields: [clipId], references: [id])
   author    User      @relation(fields: [authorId], references: [id])
   reports   Report[]
 
   @@index([designId, createdAt])
+  @@index([clipId, createdAt])
 }
 
 model Report {
@@ -267,6 +314,7 @@ model Report {
   reporterId   String         @db.Uuid
   designId     String?        @db.Uuid
   commentId    String?        @db.Uuid
+  clipId       String?        @db.Uuid
   reason       ReportReason
   detail       String?
   createdAt    DateTime       @default(now())
@@ -277,9 +325,11 @@ model Report {
   resolvedBy   User?          @relation("resolver", fields: [resolvedById], references: [id])
   design       Design?        @relation(fields: [designId], references: [id])
   comment      Comment?       @relation(fields: [commentId], references: [id])
+  clip         Clip?          @relation(fields: [clipId], references: [id])
 
   @@unique([reporterId, designId])
   @@unique([reporterId, commentId])
+  @@unique([reporterId, clipId])
   @@index([resolvedAt, createdAt])
 }
 

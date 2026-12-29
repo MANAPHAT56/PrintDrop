@@ -120,7 +120,20 @@ async function seedClothing(db: PrismaClient) {
   }, { timeout: 30_000 });
   return true;
 }
-const seedExtras = async (db: PrismaClient) => { const orders = await seedOrderExamples(db), roles = await seedRoleOrders(db), dates = await seedOpenDates(db), images = await seedImages(db), premium = await seedPremium(db), clothing = await seedClothing(db); return orders || roles || dates || images || premium || clothing; };
+/** วิดีโอตัวอย่างที่ผูกกับผลงานตัวอย่าง */
+async function seedClips(db: PrismaClient) {
+  const items = [[1, 'cat-pilot', 'cat', 'นักบินแมวฟ้าพร้อมออกบิน เปิดจองแล้ว', 9], [2, 'old-guard', 'monster', 'มอนสเตอร์เมืองเก่า ดูรายละเอียดใกล้ ๆ', 6], [3, 'drop-tee', 'tee', 'เสื้อยืดหยดน้ำยิ้ม มีไซซ์ S ถึง XL', 4]] as const;
+  const id = (n: number) => `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`;
+  if (await db.clip.count({ where: { id: { in: items.map(([n]) => id(n)) } } })) return false;
+  const designs = await db.design.findMany({ where: { slug: { in: items.map((x) => x[1]) } }, select: { id: true, slug: true, designerId: true } });
+  await db.$transaction(async (tx) => { for (const [n, slug, art, caption, likes] of items) {
+    const d = designs.find((x) => x.slug === slug); if (!d) continue;
+    await tx.clip.create({ data: { id: id(n), designId: d.id, designerId: d.designerId, videoUrl: `/art/clip-${art}.mp4`, caption: `${caption} (ข้อมูลตัวอย่าง)`, moderation: 'APPROVED' } });
+    await tx.clipLike.createMany({ data: Array.from({ length: likes }, (_, i) => ({ clipId: id(n), userId: buyer(i) })) });
+  } });
+  return true;
+}
+const seedExtras = async (db: PrismaClient) => { const orders = await seedOrderExamples(db), roles = await seedRoleOrders(db), dates = await seedOpenDates(db), images = await seedImages(db), premium = await seedPremium(db), clothing = await seedClothing(db), clips = await seedClips(db); return orders || roles || dates || images || premium || clothing || clips; };
 
 export async function seed(databaseUrl: string) {
   const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });

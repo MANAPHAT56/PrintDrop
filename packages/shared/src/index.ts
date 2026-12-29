@@ -108,8 +108,8 @@ const postLink = z.string().trim().min(1).max(500).transform((v, ctx) => {
 });
 const designInput = z.object({
   name: text(60), description: text(500), category: z.enum(CATEGORIES),
-  /** imageKey ที่เพิ่งอัปโหลด หรือ URL ภาพเดิมของโพสต์ตอนแก้ไข ภาพแรกคือภาพปก */
   sizes: z.array(z.enum(SIZES)).max(SIZES.length).default([]),
+  /** imageKey ที่เพิ่งอัปโหลด หรือ URL ภาพเดิมของโพสต์ตอนแก้ไข ภาพแรกคือภาพปก */
   images: z.array(z.string().min(1).max(200)).min(1).max(MAX_IMAGES).refine((v) => new Set(v).size === v.length, 'มีภาพซ้ำกัน'),
   /** ไม่ส่งมา = ใช้ของเดิม */
   links: z.array(postLink).max(MAX_ATTACHMENTS).refine(unique, 'มีลิงก์ซ้ำกัน').optional(),
@@ -130,8 +130,16 @@ export const moderateInput = z.object({ approve: z.boolean(), revision: z.number
 export const openDateInput = z.object({ opensAt: z.iso.datetime().nullable() });
 export const commentInput = z.object({ text: text(300) });
 export const shareInput = z.object({ channel: z.enum(SHARE_CHANNELS) });
-export const reportInput = z.object({ reason: z.enum(['SPAM', 'COPYRIGHT', 'IMPERSONATION']), detail: z.string().trim().max(300).optional(), designId: id.optional(), commentId: id.optional() })
-  .refine((v) => !!v.designId !== !!v.commentId, 'ต้องระบุโพสต์หรือความคิดเห็นอย่างใดอย่างหนึ่ง');
+export const reportInput = z.object({ reason: z.enum(['SPAM', 'COPYRIGHT', 'IMPERSONATION']), detail: z.string().trim().max(300).optional(), designId: id.optional(), commentId: id.optional(), clipId: id.optional() })
+  .refine((v) => [v.designId, v.commentId, v.clipId].filter(Boolean).length === 1, 'ต้องระบุโพสต์ วิดีโอ หรือความคิดเห็นอย่างใดอย่างหนึ่ง');
+/** ขีดจำกัดวิดีโอสั้นเป็นข้อเสนอใน IDEA.md ปรับที่นี่ที่เดียว */
+export const MAX_CLIP_SECONDS = 60, MAX_CLIP_BYTES = 50 * 1024 * 1024, MAX_CLIPS_PER_DAY = 10;
+/** designId คือผลงานของตัวเองที่ผูกกับวิดีโอ ค่าว่างคือไม่ผูก */
+export const clipInput = z.object({ caption: text(200), designId: z.union([id, z.literal('').transform(() => null), z.null()]) });
+/** ค่าจากฟอร์มที่ส่งพร้อมไฟล์เป็นข้อความทั้งหมด */
+export const createClipInput = clipInput.extend({ ownsRights: z.literal('true') });
+export const moderateClipInput = moderateInput.extend({ reason: text(300).optional() }).refine((v) => v.approve || !!v.reason, 'บอกเหตุผลที่ไม่อนุมัติ');
+export const listClipsQuery = z.object({ following: z.literal('1').optional(), designId: id.optional(), designerId: id.optional(), page: z.coerce.number().int().min(1).max(1000).default(1) });
 /** before คือเวลาของรายงานล่าสุดที่ทีมงานเห็น รายงานที่เข้ามาหลังจากนั้นต้องยังรอตรวจ */
 export const dismissReportsInput = z.object({ before: z.iso.datetime() });
 export const hideDesignInput = z.object({ revision: z.number().int().min(0), reason: text(300) });
@@ -272,8 +280,12 @@ export interface AdminOrders {
   page: number; pages: number; total: number; counts: Record<OrderStatus, number>;
 }
 export interface ReportedItem {
-  id: string; latestAt: string; design: { slug: string; name: string; status: DesignStatus; moderation: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REMOVED'; images: string[]; description: string; revision: number; designer: string };
-  /** null คือรายงานโพสต์ */
+  id: string; latestAt: string;
+  /** รายงานวิดีโอ หรือความคิดเห็นในวิดีโอ */
+  clip: { id: string; caption: string; videoUrl: string; revision: number; moderation: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REMOVED'; designer: string } | null;
+  /** null เมื่อเป็นเรื่องของวิดีโอ */
+  design: { slug: string; name: string; status: DesignStatus; moderation: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REMOVED'; images: string[]; description: string; revision: number; designer: string } | null;
+  /** null คือรายงานโพสต์หรือวิดีโอ */
   comment: { text: string; author: string; deleted: boolean } | null;
   reports: { id: string; reason: keyof typeof REPORT_REASONS; detail: string | null; reporter: string; createdAt: string }[];
 }
@@ -314,6 +326,17 @@ export interface DesignerProfile {
 export interface ShopPartner { id: string; name: string; projects: number; confirmed: boolean }
 export interface CommentView { id: string; text: string; author: string; mine: boolean; createdAt: string }
 export interface DesignDetail extends DesignCard { sizes: string[]; links: string[]; files: AttachedFile[]; commentList: CommentView[] }
+export interface ClipView {
+  id: string; videoUrl: string; caption: string; createdAt: string; designer: { id: string; name: string };
+  likes: number; comments: number; shares: number; liked: boolean; following: boolean; mine: boolean;
+  /** ผลงานที่ผูกไว้และเผยแพร่แล้ว */
+  product: DesignCard | null;
+}
+export interface MyClips {
+  products: { id: string; name: string; visible: boolean }[];
+  items: { id: string; videoUrl: string; caption: string; designId: string | null; moderation: 'PENDING' | 'APPROVED' | 'REJECTED'; rejection: string | null; likes: number; comments: number; shares: number }[];
+}
+export interface PendingClip { id: string; videoUrl: string; caption: string; revision: number; designer: string; product: { name: string; slug: string } | null }
 export interface OrderView {
   id: string; number: number; status: OrderStatus; quantity: number; size: string | null; payMode: 'FULL' | 'DEPOSIT'; amountSatang: number; refundReason: string | null; refundRejection: string | null; reviewed: boolean; createdAt: string;
   design: { slug: string; name: string; imageUrl: string; status: DesignStatus }; campaign: { goal: number; paid: number };

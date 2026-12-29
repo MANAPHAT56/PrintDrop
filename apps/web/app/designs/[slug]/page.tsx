@@ -1,4 +1,4 @@
-import { canShowInterest, DESIGN_STATUS_LABEL, type DesignDetail, REPORT_REASONS } from '@printdrop/shared';
+import { canShowInterest, DESIGN_STATUS_LABEL, type ClipView, type DesignDetail, REPORT_REASONS } from '@printdrop/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -8,6 +8,7 @@ import { Attachments } from '@/components/ui/attachments';
 import { Gallery } from '@/components/ui/gallery';
 import { ActionForm } from '@/components/ui/action-form';
 import { FollowButton, InterestButton, LikeButton, OpenDate } from '@/features/designs/design-card';
+import { ClipStrip } from '@/features/clips/clip-strip';
 import { ShareBox } from '@/features/designs/share-box';
 import { QuoteForm, ShopAction } from '@/features/shops/shop-actions';
 import { addComment, deleteComment, report } from '@/lib/actions';
@@ -20,6 +21,7 @@ const Reasons = () => <label>เหตุผล<select name="reason" required de
 
 export default async function DesignPage({ params }: PageProps<'/designs/[slug]'>) {
   const d = await load((await params).slug); if (!d) notFound();
+  const clips = await api<{ items: ClipView[] }>(`/clips?designId=${d.id}`);
   const c = d.campaign, shop = d.viewerShop, next = `/designs/${d.slug}`;
   return (
     <>
@@ -34,6 +36,7 @@ export default async function DesignPage({ params }: PageProps<'/designs/[slug]'
           <LikeButton d={d} next={next} /></div>
       </section>
       {shop?.verified && shop.makes && !shop.quoted && d.status === 'PLANNING' && <div id="quote"><Panel title="เสนอราคาผลิต"><QuoteForm id={d.id} /></Panel></div>}
+      {(clips.items.length > 0 || d.mine) && <Panel title="วิดีโอของผลงานนี้">{clips.items.length > 0 && <ClipStrip items={clips.items} />}{d.mine && <Link className="btn-alt mt-3" href={`/studio/videos?product=${d.id}`}>ลงวิดีโอของผลงานนี้</Link>}</Panel>}
       <Panel title="ความสนใจและยอดจอง"><dl className="grid grid-cols-2 gap-4 md:grid-cols-4">{[['ถูกใจ', d.likes], ['สนใจซื้อ', d.interests], ['แชร์', d.shares], ['จองที่จ่ายเงินแล้ว', c?.paid ?? 0]].map(([k, v]) => <div key={k}><dt className="text-sm text-gray">{k}</dt><dd className="font-display text-2xl font-bold">{v}</dd></div>)}</dl><p className="mt-3 text-sm text-gray">แต่ละยอดนับแยกกัน การผลิตดูจากยอดจองที่จ่ายเงินแล้วเท่านั้น</p></Panel>
       {c && <Panel title="ติดตามแคมเปญ"><Stepper status={d.status} /></Panel>}
       <div id="share"><Panel title="แชร์"><ShareBox id={d.id} slug={d.slug} name={d.name} designer={d.designer.name} imageUrl={d.imageUrl} line={c?.open ? `${baht(c.priceSatang)} · จองแล้ว ${c.paid}/${c.goal}` : d.status === 'VALIDATION' ? `สนใจซื้อ ${d.interests} คน` : `สถานะ: ${DESIGN_STATUS_LABEL[d.status]}`} cta={c?.open ? 'เปิดจองแล้ววันนี้' : 'เข้าไปดูผลงานนี้'} /></Panel></div>

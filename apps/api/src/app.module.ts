@@ -2,6 +2,8 @@ import { type DynamicModule, Global, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthController, AuthGuard, AuthService } from './auth/auth.js';
 import { CampaignsController, CampaignsService } from './campaigns/campaigns.js';
+import { ClipsController, ClipsService } from './clips/clips.js';
+import { VideoStorage } from './clips/video.js';
 import { PrismaService } from './common/prisma.service.js';
 import { CONFIG, type Config } from './config.js';
 import { DesignsController } from './designs/designs.controller.js';
@@ -28,6 +30,8 @@ export class AuthModule {}
 export class FilesModule {}
 @Module({ imports: [FilesModule], controllers: [DesignsController], providers: [DesignsService], exports: [DesignsService] })
 export class DesignsModule {}
+@Module({ imports: [DesignsModule], controllers: [ClipsController], providers: [ClipsService, VideoStorage] })
+export class ClipsModule {}
 @Module({ controllers: [ShopsController], providers: [ShopsService] })
 export class ShopsModule {}
 @Module({
@@ -48,5 +52,5 @@ export class PremiumModule {}
 
 @Module({})
 export class AppModule {
-  static with(config: Config): DynamicModule { return { module: AppModule, imports: [CoreModule.with(config), AuthModule, FilesModule, DesignsModule, ShopsModule, PaymentsModule, CampaignsModule, OrdersModule, ReviewsModule, ReportsModule, ...(config.premium ? [PremiumModule] : [])] }; }
+  static with(config: Config): DynamicModule { return { module: AppModule, imports: [CoreModule.with(config), AuthModule, FilesModule, DesignsModule, ClipsModule, ShopsModule, PaymentsModule, CampaignsModule, OrdersModule, ReviewsModule, ReportsModule, ...(config.premium ? [PremiumModule] : [])] }; }
 }
