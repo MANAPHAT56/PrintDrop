@@ -103,8 +103,13 @@ export class CampaignsService implements OnApplicationBootstrap, OnModuleDestroy
     if (!next) throw new ConflictException('งานนี้ยังไม่เริ่มผลิตหรือส่งมอบแล้ว');
     return this.db.$transaction(async (tx) => {
       await lockCampaign(tx, id);
-      const missing = next === 'COMPLETED' ? await tx.order.count({ where: { campaignId: id, status: 'PAID', shippedAt: null } }) : 0;
-      if (missing) throw new ConflictException(`ยังไม่ได้ใส่เลขพัสดุอีก ${missing} คำสั่งซื้อ`);
+      if (next === 'COMPLETED') {
+        const unshipped = (status: 'PAID' | 'REFUND_REQUESTED') => tx.order.count({ where: { campaignId: id, status, shippedAt: null } });
+        const missing = await unshipped('PAID'), waiting = await unshipped('REFUND_REQUESTED');
+        if (missing) throw new ConflictException(`ยังไม่ได้ใส่เลขพัสดุอีก ${missing} คำสั่งซื้อ`);
+        // ถ้าปิดงานไปก่อนแล้วทีมงานไม่อนุมัติคืนเงิน ร้านจะส่งของให้ไม่ได้
+        if (waiting) throw new ConflictException(`รอทีมงานพิจารณาคืนเงินอีก ${waiting} คำสั่งซื้อ`);
+      }
       const { count } = await tx.design.updateMany({ where: { id: c.designId, status: c.design.status }, data: { status: next } });
       if (!count) throw new ConflictException('สถานะเปลี่ยนไปแล้ว ลองใหม่');
       return { status: next };

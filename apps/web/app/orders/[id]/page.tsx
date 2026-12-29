@@ -22,6 +22,7 @@ export default async function OrderPage({ params }: PageProps<'/orders/[id]'>) {
       {o.status === 'PAID' && o.design.status === 'COMPLETED' && !o.reviewed && <Panel title="รีวิวงานนี้"><ActionForm action={review} fields={{ id: o.id }} submit="ส่งรีวิว"><Score name="designScore" label="คะแนนผลงาน" /><Score name="shopScore" label="คะแนนร้านผลิต" /><label>ความเห็น<input name="text" required maxLength={300} /></label></ActionForm></Panel>}
       {o.reviewed && <p className="mt-6 text-ok">✓ คุณรีวิวงานนี้แล้ว</p>}
       {o.refundReason && <p className="mt-6 wrap-anywhere">เหตุผลที่ขอคืนเงิน: {o.refundReason}</p>}
+      {o.status === 'PAID' && o.refundRejection && <p className="mt-2 wrap-anywhere"><b>ทีมงานไม่อนุมัติคืนเงิน:</b> {o.refundRejection}</p>}
       {o.status === 'PAID' && <details className="mt-6"><summary className="cursor-pointer text-bad">ขอคืนเงิน</summary><div className="panel mt-3"><ActionForm action={requestRefund} fields={{ id: o.id }} tone="btn-bad" submit="ส่งคำขอคืนเงิน"><label>เหตุผล<input name="reason" required maxLength={300} /></label></ActionForm></div></details>}
     </>
   );

@@ -264,6 +264,8 @@ model Order {
   address      String
   status       OrderStatus @default(PENDING_PAYMENT)
   refundReason String?
+  /// เหตุผลที่ทีมงานไม่อนุมัติคำขอล่าสุด
+  refundRejection String?
   carrier        String?
   trackingNumber String?
   /// มีค่าเมื่อร้านใส่เลขพัสดุแล้ว

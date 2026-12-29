@@ -141,7 +141,7 @@ export interface DesignCard {
 export interface CommentView { id: string; text: string; author: string; mine: boolean; createdAt: string }
 export interface DesignDetail extends DesignCard { commentList: CommentView[] }
 export interface OrderView {
-  id: string; number: number; status: OrderStatus; quantity: number; payMode: 'FULL' | 'DEPOSIT'; amountSatang: number; refundReason: string | null; reviewed: boolean; createdAt: string;
+  id: string; number: number; status: OrderStatus; quantity: number; payMode: 'FULL' | 'DEPOSIT'; amountSatang: number; refundReason: string | null; refundRejection: string | null; reviewed: boolean; createdAt: string;
   design: { slug: string; name: string; imageUrl: string; status: DesignStatus }; campaign: { goal: number; paid: number };
   payment: { id: string; status: string; simulated: boolean } | null;
   shipment: Shipment | null;

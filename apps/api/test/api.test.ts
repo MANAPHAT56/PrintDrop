@@ -334,6 +334,16 @@ test('จัดส่ง: เฉพาะร้านเจ้าของงา
   assert.equal((await ship(b.id)).status, 204); assert.equal((await ship(a.id, DEMO.layerlab, 'TH-00002')).status, 204, 'แก้เลขที่พิมพ์ผิดได้');
   const seen = (await t.call(DEMO.ploy, 'GET', `/orders/${a.id}`)).body.shipment;
   assert.deepEqual([seen.carrier, seen.trackingNumber], ['Flash Express', 'TH-00002']);
+  const waiting = await advance(); assert.equal(waiting.status, 409); assert.match(waiting.body.message, /พิจารณาคืนเงินอีก 1 /);
+  const reject = (as: string | null, reason = 'เริ่มผลิตแล้ว') => t.call(as, 'POST', `/orders/${c.id}/refund-reject`, { reason }), buyerView = async () => (await t.call(demoId(102), 'GET', `/orders/${c.id}`)).body;
+  for (const [as, code] of [[null, 401], [demoId(102), 403], [DEMO.layerlab, 403]] as const) assert.equal((await reject(as)).status, code);
+  assert.equal((await reject(DEMO.admin, ' ')).status, 400, 'ต้องบอกเหตุผล');
+  assert.equal((await reject(DEMO.admin)).status, 204); assert.equal((await reject(DEMO.admin)).status, 409);
+  let o = await buyerView(); assert.deepEqual([o.status, o.refundRejection, o.payment.status], ['PAID', 'เริ่มผลิตแล้ว', 'SUCCEEDED']);
+  assert.equal((await t.call(demoId(102), 'POST', `/orders/${c.id}/refund-request`, { reason: 'ขออีกครั้ง' })).status, 204);
+  o = await buyerView(); assert.deepEqual([o.status, o.refundRejection], ['REFUND_REQUESTED', null], 'ขอใหม่ต้องไม่ค้างผลเดิม');
+  await reject(DEMO.admin);
+  assert.equal((await ship(c.id)).status, 204, 'ไม่อนุมัติแล้วร้านส่งต่อได้');
   assert.equal((await advance()).body.status, 'COMPLETED');
   assert.ok((await list()).body.items.every((x: { address: unknown }) => x.address === null), 'ส่งมอบแล้วต้องไม่เห็นที่อยู่');
   assert.equal((await ship(a.id)).status, 409);

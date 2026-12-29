@@ -20,7 +20,7 @@ export class OrdersService {
   private async views(rows: Prisma.OrderGetPayload<{ include: typeof include }>[]): Promise<OrderView[]> {
     const paid = await this.designs.paidUnits(rows.map((r) => r.campaignId));
     return rows.map((o) => ({
-      id: o.id, number: o.number, status: o.status, quantity: o.quantity, payMode: o.payMode, amountSatang: o.amountSatang, refundReason: o.refundReason, reviewed: !!o.review, createdAt: o.createdAt.toISOString(),
+      id: o.id, number: o.number, status: o.status, quantity: o.quantity, payMode: o.payMode, amountSatang: o.amountSatang, refundReason: o.refundReason, refundRejection: o.refundRejection, reviewed: !!o.review, createdAt: o.createdAt.toISOString(),
       design: { slug: o.campaign.design.slug, name: o.campaign.design.name, imageUrl: o.campaign.design.imageUrl, status: o.campaign.design.status },
       campaign: { goal: o.campaign.goal, paid: paid.get(o.campaignId) ?? 0 },
       payment: o.payment && { id: o.payment.id, status: o.payment.status, simulated: o.payment.provider === 'mock' },
@@ -50,8 +50,13 @@ export class OrdersService {
   }
 
   async requestRefund(id: string, reason: string, user: Me) {
-    const { count } = await this.db.order.updateMany({ where: { id, buyerId: user.id, status: 'PAID' }, data: { status: 'REFUND_REQUESTED', refundReason: reason } });
+    const { count } = await this.db.order.updateMany({ where: { id, buyerId: user.id, status: 'PAID' }, data: { status: 'REFUND_REQUESTED', refundReason: reason, refundRejection: null } });
     if (!count) throw new ConflictException('คำสั่งซื้อนี้ขอคืนเงินไม่ได้');
+  }
+  /** ไม่อนุมัติ: คำสั่งซื้อกลับเป็นชำระแล้ว ร้านจึงส่งของต่อได้ */
+  async rejectRefund(id: string, reason: string) {
+    const { count } = await this.db.order.updateMany({ where: { id, status: 'REFUND_REQUESTED' }, data: { status: 'PAID', refundRejection: reason } });
+    if (!count) throw new ConflictException('คำขอนี้พิจารณาไปแล้ว');
   }
   /** ร้านใส่หรือแก้เลขพัสดุได้ระหว่างจัดส่ง เฉพาะงานของร้านตัวเอง */
   async ship(id: string, input: z.infer<typeof shipmentInput>, user: Me) {
@@ -75,5 +80,6 @@ export class OrdersController {
   @Post() @Auth() create(@Body(new ZodPipe(createOrderInput)) b: z.infer<typeof createOrderInput>, @User() user: Me) { return this.orders.create(b, user); }
   @Post(':id/refund-request') @HttpCode(204) @Auth() requestRefund(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(refundRequestInput)) b: z.infer<typeof refundRequestInput>, @User() user: Me) { return this.orders.requestRefund(id, b.reason, user); }
   @Put(':id/shipment') @HttpCode(204) @Auth('SHOP') ship(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(shipmentInput)) b: z.infer<typeof shipmentInput>, @User() user: Me) { return this.orders.ship(id, b, user); }
+  @Post(':id/refund-reject') @HttpCode(204) @Auth('ADMIN') rejectRefund(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(refundRequestInput)) b: z.infer<typeof refundRequestInput>) { return this.orders.rejectRefund(id, b.reason); }
   @Post(':id/refund') @HttpCode(204) @Auth('ADMIN') refund(@Param('id', ParseUUIDPipe) id: string) { return this.payments.refund(id); }
 }
