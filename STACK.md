@@ -129,7 +129,12 @@ auth, designs, shops, campaigns, orders, payments, reviews, files, reports, clip
 ## ไซซ์เสื้อผ้า
 - `Design.sizes` เลือกจาก `SIZES` ใน `packages/shared` หมวดเสื้อผ้าต้องมีอย่างน้อยหนึ่งไซซ์ หมวดอื่นเก็บเป็นค่าว่างเสมอ โพสต์ที่ไม่มีไซซ์ร้านเสนอราคาไม่ได้และเปิดจองไม่ได้
 - `POST /orders` ต้องส่ง `size` ที่อยู่ใน `Design.sizes` เมื่อเป็นเสื้อผ้า เก็บใน `Order.size`
-- `GET /campaigns/mine` และ `/campaigns/:id/shipments` ส่ง `sizes` เป็นยอดที่ชำระแล้วแยกตามไซซ์
+- `GET /campaigns/mine` และ `/campaigns/:id/shipments` ส่ง `options` เป็นยอดที่ชำระแล้วแยกตามรูปแบบและไซซ์
+
+## รูปแบบสินค้า
+- ตาราง `DesignVariant` เก็บชื่อ ลำดับ และภาพปก จำนวนจำกัดด้วย `MIN_VARIANTS`, `MAX_VARIANTS` ใน `packages/shared` ภาพปกอัปโหลดทาง `POST /files/images` เหมือนภาพโพสต์ แต่ไม่นับใน `MAX_IMAGES`
+- `POST /designs` และ `PUT /designs/:id` รับ `variants: [{ name, image? }]` ตอนแก้ไขไม่ส่งมาคือใช้ของเดิม ค่าว่างคือมีแบบเดียว แก้แล้วต้องตรวจโพสต์ใหม่
+- `POST /orders` ต้องส่ง `variant` เป็นชื่อที่เปิดขายเมื่อผลงานมีรูปแบบ เก็บใน `Order.variant` เป็นชื่อได้ เพราะแก้รูปแบบไม่ได้หลังมีใบเสนอราคา
 
 ## ของพรีเมียม (พักไว้)
 - ปิดอยู่จนกว่าจะตั้ง `ENABLE_PREMIUM=true` ทั้ง web และ api ตอนปิด API ไม่โหลดโมดูล `premium` และหน้าเว็บตอบ 404 ตารางและข้อมูลยังอยู่ ประเภทร้านที่ซ่อนไว้ไม่หายเมื่อทีมงานแก้ประเภทอื่น

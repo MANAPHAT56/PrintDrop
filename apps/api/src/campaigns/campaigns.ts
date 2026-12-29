@@ -1,15 +1,17 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, Logger, NotFoundException, type OnApplicationBootstrap, type OnModuleDestroy, Param, ParseUUIDPipe, Post, Query, ServiceUnavailableException } from '@nestjs/common';
-import { COUNTED_ORDER_STATUSES, type Me, needsSize, openCampaignInput, pageQuery, SHOP_NEXT, type ShipmentList, type SizeCount, SIZES } from '@printdrop/shared';
+import { COUNTED_ORDER_STATUSES, type Me, needsSize, openCampaignInput, pageQuery, SHOP_NEXT, type ShipmentList, type OptionCount, SIZES } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
 import { PrismaService } from '../common/prisma.service.js';
 import { ZodPipe } from '../common/zod.pipe.js';
+import { variantList } from '../designs/designs.service.js';
 import { shipmentOf } from '../orders/orders.js';
 import { lockCampaign, PaymentsService } from '../payments/payments.js';
 
 const counted = [...COUNTED_ORDER_STATUSES], CLOSE_EVERY_MS = 60_000, SHIPMENTS_PER_PAGE = 20;
-/** รวมจำนวนแยกตามไซซ์ เรียงจากเล็กไปใหญ่ */
-const bySize = (rows: { size: string | null; quantity: number }[]): SizeCount[] => SIZES.map((size) => ({ size, quantity: rows.filter((r) => r.size === size).reduce((n, r) => n + r.quantity, 0) })).filter((r) => r.quantity);
+/** รวมจำนวนแยกตามรูปแบบและไซซ์ เรียงตามลำดับรูปแบบของโพสต์ แล้วไซซ์จากเล็กไปใหญ่ สินค้าแบบเดียวไม่มีไซซ์ได้รายการว่าง */
+const byOption = (rows: { variant: string | null; size: string | null; quantity: number }[], variants: { name: string }[]): OptionCount[] =>
+  [...variants.map((v) => v.name), null].flatMap((variant) => [...SIZES, null].map((size) => ({ variant, size, quantity: rows.filter((r) => r.variant === variant && r.size === size).reduce((n, r) => n + r.quantity, 0) }))).filter((r) => r.quantity && (r.variant || r.size));
 
 @Injectable()
 export class CampaignsService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -81,21 +83,21 @@ export class CampaignsService implements OnApplicationBootstrap, OnModuleDestroy
 
   /** งานของร้านพร้อมจำนวนที่ต้องผลิต */
   async mine(user: Me) {
-    const rows = await this.db.campaign.findMany({ where: { shop: { ownerId: user.id } }, include: { design: { select: { slug: true, name: true, status: true } }, orders: { where: { status: { in: counted } }, select: { quantity: true, size: true, status: true, shippedAt: true } } }, orderBy: { createdAt: 'desc' } });
-    return rows.map((c) => ({ id: c.id, goal: c.goal, paid: c.orders.reduce((n, o) => n + o.quantity, 0), sizes: bySize(c.orders), toShip: c.orders.filter((o) => o.status === 'PAID').length, shipped: c.orders.filter((o) => o.status === 'PAID' && o.shippedAt).length, design: c.design }));
+    const rows = await this.db.campaign.findMany({ where: { shop: { ownerId: user.id } }, include: { design: { select: { slug: true, name: true, status: true, variants: variantList } }, orders: { where: { status: { in: counted } }, select: { quantity: true, size: true, variant: true, status: true, shippedAt: true } } }, orderBy: { createdAt: 'desc' } });
+    return rows.map(({ design: { variants, ...design }, ...c }) => ({ id: c.id, goal: c.goal, paid: c.orders.reduce((n, o) => n + o.quantity, 0), options: byOption(c.orders, variants), toShip: c.orders.filter((o) => o.status === 'PAID').length, shipped: c.orders.filter((o) => o.status === 'PAID' && o.shippedAt).length, design }));
   }
 
   /** ร้านเห็นที่อยู่หลังถึงเป้าเท่านั้น และไม่เห็นอีกเมื่อส่งมอบครบ */
   async shipments(id: string, requested: number, user: Me): Promise<ShipmentList> {
-    const c = await this.db.campaign.findFirst({ where: { id, shop: { ownerId: user.id } }, select: { design: { select: { slug: true, name: true, status: true } } } });
+    const c = await this.db.campaign.findFirst({ where: { id, shop: { ownerId: user.id } }, select: { design: { select: { slug: true, name: true, status: true, variants: variantList } } } });
     if (!c) throw new NotFoundException('ไม่พบงานนี้ในร้านของคุณ');
-    const { status } = c.design, active = status === 'PRODUCTION' || status === 'SHIPPING';
+    const { variants, ...design } = c.design, { status } = design, active = status === 'PRODUCTION' || status === 'SHIPPING';
     if (!active && status !== 'COMPLETED') throw new ConflictException('ดูรายการจัดส่งได้หลังปิดจองและถึงเป้าแล้ว');
     const where = { campaignId: id, status: { in: counted } };
-    const [groups, total, shipped] = await Promise.all([this.db.order.groupBy({ by: ['size'], where, _sum: { quantity: true } }), this.db.order.count({ where: { campaignId: id, status: 'PAID' } }), this.db.order.count({ where: { campaignId: id, status: 'PAID', shippedAt: { not: null } } })]);
+    const [groups, total, shipped] = await Promise.all([this.db.order.groupBy({ by: ['variant', 'size'], where, _sum: { quantity: true } }), this.db.order.count({ where: { campaignId: id, status: 'PAID' } }), this.db.order.count({ where: { campaignId: id, status: 'PAID', shippedAt: { not: null } } })]);
     const pages = Math.max(1, Math.ceil((await this.db.order.count({ where })) / SHIPMENTS_PER_PAGE)), page = Math.min(requested, pages);
     const rows = await this.db.order.findMany({ where, include: { buyer: { select: { name: true } } }, orderBy: [{ shippedAt: { sort: 'asc', nulls: 'first' } }, { number: 'asc' }], skip: (page - 1) * SHIPMENTS_PER_PAGE, take: SHIPMENTS_PER_PAGE });
-    return { design: c.design, page, pages, total, shipped, sizes: bySize(groups.map((g) => ({ size: g.size, quantity: g._sum.quantity ?? 0 }))), items: rows.map((o) => ({ id: o.id, number: o.number, buyer: o.buyer.name, quantity: o.quantity, size: o.size, payMode: o.payMode, address: active ? o.address : null, refundRequested: o.status === 'REFUND_REQUESTED', shipment: shipmentOf(o) })) };
+    return { design, page, pages, total, shipped, options: byOption(groups.map((g) => ({ variant: g.variant, size: g.size, quantity: g._sum.quantity ?? 0 })), variants), items: rows.map((o) => ({ id: o.id, number: o.number, buyer: o.buyer.name, quantity: o.quantity, size: o.size, variant: o.variant, payMode: o.payMode, address: active ? o.address : null, refundRequested: o.status === 'REFUND_REQUESTED', shipment: shipmentOf(o) })) };
   }
 
   async advance(id: string, user: Me) {

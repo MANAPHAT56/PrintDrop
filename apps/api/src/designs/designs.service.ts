@@ -8,6 +8,8 @@ import { imagesOf, ImageStorage } from '../files/files.js';
 import { Prisma } from '../generated/prisma/client.js';
 
 const PAGE_SIZE = 24, MY_PAGE_SIZE = 5, counted = [...COUNTED_ORDER_STATUSES], DAY = 86_400_000;
+/** รูปแบบสินค้าตามลำดับที่ดีไซเนอร์ใส่ */
+export const variantList = { select: { name: true, imageUrl: true }, orderBy: { position: 'asc' } } satisfies Prisma.Design$variantsArgs;
 const include = {
   designer: { select: { id: true, name: true } },
   campaign: { include: { shop: { select: { id: true, name: true, ownerId: true } }, quote: { select: { leadDays: true } } } },
@@ -83,8 +85,8 @@ export class DesignsService {
     const row = await this.db.design.findUnique({ where: { slug }, include });
     // ผลงานที่ยังไม่อนุมัติเห็นเฉพาะเจ้าของและทีมงาน
     if (!row || row.moderation === 'REMOVED' || (row.moderation !== 'APPROVED' && row.designerId !== user?.id && user?.role !== 'ADMIN')) throw new NotFoundException('ไม่พบผลงานนี้');
-    const [[card], files, comments] = await Promise.all([this.cards([row], user), this.db.privateFile.findMany({ where: { designId: row.id }, ...fileList }), this.db.comment.findMany({ where: { designId: row.id, deletedAt: null }, include: { author: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 100 })]);
-    return { ...card, sizes: row.sizes, links: row.links, files, commentList: comments.map((c) => ({ id: c.id, text: c.text, author: c.author.name, mine: c.authorId === user?.id, createdAt: c.createdAt.toISOString() })) };
+    const [[card], variants, files, comments] = await Promise.all([this.cards([row], user), this.db.designVariant.findMany({ where: { designId: row.id }, ...variantList }), this.db.privateFile.findMany({ where: { designId: row.id }, ...fileList }), this.db.comment.findMany({ where: { designId: row.id, deletedAt: null }, include: { author: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 100 })]);
+    return { ...card, sizes: row.sizes, variants, links: row.links, files, commentList: comments.map((c) => ({ id: c.id, text: c.text, author: c.author.name, mine: c.authorId === user?.id, createdAt: c.createdAt.toISOString() })) };
   }
 
   /** หน้าที่เกินจำนวนจริงจะได้หน้าสุดท้าย เช่นหลังลบรายการสุดท้ายของหน้า */
@@ -106,7 +108,7 @@ export class DesignsService {
       FROM "Review" r JOIN "Order" o ON o.id = r."orderId" JOIN "Campaign" c ON c.id = o."campaignId" WHERE c."shopId" = ANY(${shopIds}::uuid[]) GROUP BY 1`;
     return new Map(rows.map(({ id, ...score }) => [id, score]));
   }
-  pending() { return this.db.design.findMany({ where: { moderation: 'PENDING' }, orderBy: { createdAt: 'asc' }, include: { designer: { select: { name: true } }, files: fileList } }); }
+  pending() { return this.db.design.findMany({ where: { moderation: 'PENDING' }, orderBy: { createdAt: 'asc' }, include: { designer: { select: { name: true } }, files: fileList, variants: variantList } }); }
 
   private async trophyStats(id: string): Promise<TrophyStats> {
     const [row] = await this.db.$queryRaw<TrophyStats[]>`
@@ -156,10 +158,14 @@ export class DesignsService {
     return { designer, shop, designs: await this.cards(rows, user) };
   }
 
+  private variantRows(variants: NonNullable<z.infer<typeof createDesignInput>['variants']>, current: string[] = []) {
+    return Promise.all(variants.map(async ({ name, image }, position) => ({ name, position, imageUrl: image ? await this.images.url(image, current) : null })));
+  }
+
   async create(input: z.infer<typeof createDesignInput>, user: Me) {
-    const images = await this.images.resolve(input.images);
+    const images = await this.images.resolve(input.images), variants = await this.variantRows(input.variants ?? []);
     return this.db.$transaction(async (tx) => {
-      const d = await tx.design.create({ data: { slug: randomBytes(6).toString('hex'), designerId: user.id, name: input.name, description: input.description, category: input.category, sizes: input.sizes, links: input.links, ...images }, select: { id: true, slug: true } });
+      const d = await tx.design.create({ data: { slug: randomBytes(6).toString('hex'), designerId: user.id, name: input.name, description: input.description, category: input.category, sizes: input.sizes, links: input.links, ...images, variants: { create: variants } }, select: { id: true, slug: true } });
       await this.files.attach(tx, input.files ?? [], { designId: d.id }, user);
       return d;
     });
@@ -168,13 +174,15 @@ export class DesignsService {
   /** แก้แล้วต้องตรวจใหม่ทุกครั้ง ไม่เช่นนั้นจะเปลี่ยนเนื้อหาหลังอนุมัติได้ */
   async update(id: string, input: z.infer<typeof updateDesignInput>, user: Me) {
     await this.own(id, user);
-    const images = input.images ? await this.images.resolve(input.images, imagesOf(await this.db.design.findUniqueOrThrow({ where: { id } }))) : {};
+    const now = await this.db.design.findUniqueOrThrow({ where: { id }, include: { variants: true } }), current = [...imagesOf(now), ...now.variants.flatMap((v) => v.imageUrl ?? [])];
+    const images = input.images ? await this.images.resolve(input.images, current) : {}, variants = input.variants && (await this.variantRows(input.variants, current));
     await this.files.discard(await this.db.$transaction(async (tx) => {
       const { count } = await tx.design.updateMany({
         where: { id, designerId: user.id, moderation: { not: 'REMOVED' }, status: { in: [...EDITABLE_STATUSES] }, quotes: { none: {} } },
         data: { name: input.name, description: input.description, category: input.category, sizes: input.sizes, links: input.links, ...images, moderation: 'PENDING', hiddenReason: null, revision: { increment: 1 } },
       });
       if (!count) throw new ConflictException('แก้ไขไม่ได้หลังมีร้านเสนอราคาหรือเปิดจองแล้ว');
+      if (variants) { await tx.designVariant.deleteMany({ where: { designId: id } }); await tx.designVariant.createMany({ data: variants.map((v) => ({ ...v, designId: id })) }); }
       // เปลี่ยนหมวดแล้วร้านที่ผลิตหมวดใหม่ไม่ได้ต้องไม่ค้างในรายชื่อร้านที่สนใจ
       const wanting = await tx.productionInterest.findMany({ where: { designId: id }, select: { shopId: true, shop: { select: { types: true } } } });
       await tx.productionInterest.deleteMany({ where: { designId: id, shopId: { in: wanting.filter((w) => !canMake(w.shop.types, input.category)).map((w) => w.shopId) } } });

@@ -1,15 +1,17 @@
 'use client';
-import { DEPOSIT_PERCENT, orderAmount } from '@printdrop/shared';
+import { DEPOSIT_PERCENT, orderAmount, type Variant } from '@printdrop/shared';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ActionForm } from '@/components/ui/action-form';
 import { createOrder } from '@/lib/actions';
 import { baht } from '@/lib/format';
 
 const radio = 'flex items-center gap-3 rounded-field border border-line p-3';
-export function CheckoutForm({ campaignId, priceSatang, sizes }: { campaignId: string; priceSatang: number; sizes: string[] }) {
-  const [quantity, setQuantity] = useState(1), [mode, setMode] = useState<'FULL' | 'DEPOSIT'>('FULL');
+export function CheckoutForm({ campaignId, priceSatang, sizes, variants, variant }: { campaignId: string; priceSatang: number; sizes: string[]; variants: Variant[]; variant?: string }) {
+  const [quantity, setQuantity] = useState(1), [mode, setMode] = useState<'FULL' | 'DEPOSIT'>('FULL'), router = useRouter();
   return (
     <ActionForm action={createOrder} fields={{ campaignId }} submit={`ไปชำระเงิน ${baht(orderAmount(priceSatang, quantity, mode))}`}>
+      {variants.length > 0 && <fieldset className="grid gap-2"><legend className="mb-1 font-semibold">รูปแบบ</legend><div className="flex flex-wrap gap-2">{variants.map((v) => <label key={v.name} className={`${radio} has-checked:border-accent has-checked:bg-soft`}><input type="radio" name="variant" value={v.name} required defaultChecked={v.name === variant} onChange={() => router.replace(`?variant=${encodeURIComponent(v.name)}`, { scroll: false })} />{v.imageUrl && <img src={v.imageUrl} alt="" className="size-14 rounded-field bg-line object-cover" />}{v.name}</label>)}</div><p className="text-sm text-gray">หนึ่งคำสั่งซื้อเลือกได้หนึ่งแบบ ถ้าต้องการหลายแบบให้จองแยก</p></fieldset>}
       {sizes.length > 0 && <fieldset className="grid gap-2"><legend className="mb-1 font-semibold">ไซซ์</legend><div className="flex flex-wrap gap-2">{sizes.map((s) => <label key={s} className={`${radio} has-checked:border-accent has-checked:bg-soft`}><input type="radio" name="size" value={s} required />{s}</label>)}</div><p className="text-sm text-gray">หนึ่งคำสั่งซื้อเลือกได้หนึ่งไซซ์ ถ้าต้องการหลายไซซ์ให้จองแยก</p></fieldset>}
       <label>จำนวน<select name="quantity" value={quantity} onChange={(e) => setQuantity(Number(e.target.value))}>{Array.from({ length: 10 }, (_, i) => <option key={i}>{i + 1}</option>)}</select></label>
       <label>ชื่อผู้รับ ที่อยู่จัดส่ง และเบอร์โทร<textarea name="address" required maxLength={500} rows={3} aria-describedby="address-note" /><small id="address-note" className="text-gray">ร้านผลิตจะเห็นข้อมูลนี้เมื่อยอดจองถึงเป้า เพื่อใช้จัดส่ง</small></label>

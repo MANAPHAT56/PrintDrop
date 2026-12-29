@@ -38,7 +38,10 @@ export const CATEGORIES = ['ฟิกเกอร์', 'ของสะสม', 
 /** ไซซ์ที่ดีไซเนอร์เลือกเปิดขายได้ เรียงจากเล็กไปใหญ่ */
 export const SIZES = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', 'ฟรีไซซ์'] as const;
 export const needsSize = (category: string) => category === CLOTHING;
-export interface SizeCount { size: string; quantity: number }
+/** จำนวนแยกตามรูปแบบและไซซ์ที่ผู้ซื้อเลือก */
+export interface OptionCount { variant: string | null; size: string | null; quantity: number }
+/** รูปแบบสินค้า เช่น สี imageUrl คือภาพปกของรูปแบบ */
+export interface Variant { name: string; imageUrl: string | null }
 export const PREMIUM_SHOP = 'ของพรีเมียม';
 /** ร้านหนึ่งเลือกได้หลายประเภท */
 export const SHOP_TYPES = ['Resin', 'FDM', CLOTHING, PREMIUM_SHOP] as const;
@@ -106,11 +109,17 @@ const postLink = z.string().trim().min(1).max(500).transform((v, ctx) => {
   if (!link) { ctx.addIssue({ code: 'custom', message: 'ลิงก์ไม่ถูกต้อง' }); return z.NEVER; }
   return link;
 });
+/** จำนวนรูปแบบต่อโพสต์ เป็นข้อเสนอใน IDEA.md */
+export const MIN_VARIANTS = 2, MAX_VARIANTS = 10, MAX_VARIANT_NAME = 30;
+/** image เป็นค่าแบบเดียวกับ images ไม่ส่งมา = ไม่มีภาพปก */
+const variantInput = z.object({ name: z.string().trim().min(1, 'ใส่ชื่อรูปแบบให้ครบ').max(MAX_VARIANT_NAME, `ชื่อรูปแบบยาวได้ไม่เกิน ${MAX_VARIANT_NAME} ตัวอักษร`), image: z.string().min(1).max(200).optional() });
 const designInput = z.object({
   name: text(60), description: text(500), category: z.enum(CATEGORIES),
   sizes: z.array(z.enum(SIZES)).max(SIZES.length).default([]),
   /** imageKey ที่เพิ่งอัปโหลด หรือ URL ภาพเดิมของโพสต์ตอนแก้ไข ภาพแรกคือภาพปก */
   images: z.array(z.string().min(1).max(200)).min(1).max(MAX_IMAGES).refine((v) => new Set(v).size === v.length, 'มีภาพซ้ำกัน'),
+  /** ค่าว่างคือมีแบบเดียว ไม่ส่งมา = ใช้ของเดิม */
+  variants: z.array(variantInput).max(MAX_VARIANTS, `ใส่ได้ไม่เกิน ${MAX_VARIANTS} รูปแบบ`).refine((v) => !v.length || v.length >= MIN_VARIANTS, `ถ้าแยกรูปแบบ ต้องมีอย่างน้อย ${MIN_VARIANTS} รูปแบบ`).refine((v) => unique(v.map((x) => x.name.toLowerCase())), 'ชื่อรูปแบบซ้ำกัน').optional(),
   /** ไม่ส่งมา = ใช้ของเดิม */
   links: z.array(postLink).max(MAX_ATTACHMENTS).refine(unique, 'มีลิงก์ซ้ำกัน').optional(),
   /** id จากการอัปโหลดไฟล์แนบ */
@@ -160,7 +169,7 @@ export const openCampaignInput = z.object({
   closesAt: z.iso.datetime(), sampleConfirmed: z.literal(true),
 });
 export const createOrderInput = z.object({
-  campaignId: id, quantity: z.number().int().min(1).max(10), size: z.enum(SIZES).optional(), payMode: z.enum(['FULL', 'DEPOSIT']),
+  campaignId: id, quantity: z.number().int().min(1).max(10), size: z.enum(SIZES).optional(), variant: text(MAX_VARIANT_NAME).optional(), payMode: z.enum(['FULL', 'DEPOSIT']),
   method: z.enum(['PROMPTPAY', 'CARD']), address: text(500),
 });
 export const shipmentInput = z.object({ carrier: text(50), trackingNumber: z.string().trim().regex(/^[A-Za-z0-9-]{5,40}$/, 'เลขพัสดุใช้ได้เฉพาะ A-Z, 0-9 และขีด ยาว 5-40 ตัว') });
@@ -294,7 +303,7 @@ export interface ShopSummary { id: string; name: string; types: string[]; materi
 export type ShopProfile = z.output<typeof shopProfileInput>;
 /** รายการคำสั่งซื้อที่ทีมงานเห็น ไม่มีที่อยู่ผู้ซื้อ */
 export interface AdminOrders {
-  items: { id: string; number: number; status: OrderStatus; quantity: number; size: string | null; payMode: 'FULL' | 'DEPOSIT'; amountSatang: number; createdAt: string; buyer: string; shop: string; design: { slug: string; name: string }; refundReason: string | null; refundRejection: string | null; shipment: Shipment | null }[];
+  items: { id: string; number: number; status: OrderStatus; quantity: number; size: string | null; variant: string | null; payMode: 'FULL' | 'DEPOSIT'; amountSatang: number; createdAt: string; buyer: string; shop: string; design: { slug: string; name: string }; refundReason: string | null; refundRejection: string | null; shipment: Shipment | null }[];
   page: number; pages: number; total: number; counts: Record<OrderStatus, number>;
 }
 export interface ReportedItem {
@@ -302,7 +311,7 @@ export interface ReportedItem {
   /** รายงานวิดีโอ หรือความคิดเห็นในวิดีโอ */
   clip: { id: string; caption: string; videoUrl: string; revision: number; moderation: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REMOVED'; designer: string } | null;
   /** null เมื่อเป็นเรื่องของวิดีโอ */
-  design: { slug: string; name: string; status: DesignStatus; moderation: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REMOVED'; images: string[]; description: string; revision: number; designer: string } | null;
+  design: { slug: string; name: string; status: DesignStatus; moderation: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REMOVED'; images: string[]; variants: Variant[]; description: string; revision: number; designer: string } | null;
   /** null คือรายงานโพสต์หรือวิดีโอ */
   comment: { text: string; author: string; deleted: boolean } | null;
   reports: { id: string; reason: keyof typeof REPORT_REASONS; detail: string | null; reporter: string; createdAt: string }[];
@@ -343,7 +352,7 @@ export interface DesignerProfile {
 /** ดีไซเนอร์ที่ร้านเคยส่งมอบงานให้สำเร็จ */
 export interface ShopPartner { id: string; name: string; projects: number; confirmed: boolean }
 export interface CommentView { id: string; text: string; author: string; mine: boolean; createdAt: string }
-export interface DesignDetail extends DesignCard { sizes: string[]; links: string[]; files: AttachedFile[]; commentList: CommentView[] }
+export interface DesignDetail extends DesignCard { sizes: string[]; variants: Variant[]; links: string[]; files: AttachedFile[]; commentList: CommentView[] }
 export interface ClipView {
   id: string; videoUrl: string; caption: string; createdAt: string; designer: { id: string; name: string };
   likes: number; comments: number; shares: number; liked: boolean; following: boolean; mine: boolean;
@@ -356,7 +365,7 @@ export interface MyClips {
 }
 export interface PendingClip { id: string; videoUrl: string; caption: string; revision: number; designer: string; product: { name: string; slug: string } | null }
 export interface OrderView {
-  id: string; number: number; status: OrderStatus; quantity: number; size: string | null; payMode: 'FULL' | 'DEPOSIT'; amountSatang: number; refundReason: string | null; refundRejection: string | null; reviewed: boolean; createdAt: string;
+  id: string; number: number; status: OrderStatus; quantity: number; size: string | null; variant: string | null; payMode: 'FULL' | 'DEPOSIT'; amountSatang: number; refundReason: string | null; refundRejection: string | null; reviewed: boolean; createdAt: string;
   design: { slug: string; name: string; imageUrl: string; status: DesignStatus }; campaign: { goal: number; paid: number };
   payment: { id: string; status: string; simulated: boolean } | null;
   shipment: Shipment | null;
@@ -366,7 +375,7 @@ export interface Shipment { carrier: string; trackingNumber: string; shippedAt: 
 export interface ShipmentList {
   design: { slug: string; name: string; status: DesignStatus }; page: number; pages: number; total: number; shipped: number;
   /** จำนวนที่ต้องผลิตแยกตามไซซ์ ว่างเมื่อไม่ใช่เสื้อผ้า */
-  sizes: SizeCount[];
-  items: { id: string; number: number; buyer: string; quantity: number; size: string | null; payMode: 'FULL' | 'DEPOSIT'; address: string | null; refundRequested: boolean; shipment: Shipment | null }[];
+  options: OptionCount[];
+  items: { id: string; number: number; buyer: string; quantity: number; size: string | null; variant: string | null; payMode: 'FULL' | 'DEPOSIT'; address: string | null; refundRequested: boolean; shipment: Shipment | null }[];
 }
 export interface Me { id: string; name: string; role: Role }

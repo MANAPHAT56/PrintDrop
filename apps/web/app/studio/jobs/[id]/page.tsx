@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation';
 import { Badge, DesignBadge } from '@/components/ui';
 import { ActionForm } from '@/components/ui/action-form';
 import { ship } from '@/lib/actions';
-import { SizeCounts } from '@/features/studio/size-counts';
+import { OptionCounts } from '@/features/studio/option-counts';
 import { api, orNull, requireMe } from '@/lib/api';
 import { pieces } from '@/lib/format';
 
@@ -20,7 +20,7 @@ export default async function JobPage({ params, searchParams }: PageProps<'/stud
       <p className="pt-4"><Link className="link" href="/studio">กลับไปงานของร้าน</Link></p>
       <h1 className="wrap-anywhere">รายการจัดส่ง: {design.name}</h1>
       <p className="my-3 flex flex-wrap items-center gap-3"><DesignBadge status={design.status} />ใส่เลขพัสดุแล้ว {list.shipped} จาก {list.total} คำสั่งซื้อ</p>
-      <SizeCounts items={list.sizes} />
+      <OptionCounts items={list.options} />
       <p className="mb-5 text-sm text-gray">{design.status === 'PRODUCTION' ? 'ใส่เลขพัสดุได้หลังกดเริ่มจัดส่งในหน้างานของร้าน' : design.status === 'SHIPPING' ? 'คำสั่งซื้อที่ยังไม่ส่งอยู่ด้านบน ใส่เลขพัสดุครบแล้วจึงยืนยันส่งมอบได้' : 'ส่งมอบครบแล้ว ที่อยู่ผู้ซื้อจึงไม่แสดงอีก'} · ใช้ที่อยู่เพื่อจัดส่งงานนี้เท่านั้น</p>
       {list.items.length ? <ul className="grid gap-3">{list.items.map((o) => (
         <li key={o.id} className="panel grid gap-4 md:grid-cols-2">

@@ -10,6 +10,7 @@ import { ActionForm } from '@/components/ui/action-form';
 import { FollowButton, InterestButton, LikeButton, OpenDate } from '@/features/designs/design-card';
 import { ClipStrip } from '@/features/clips/clip-strip';
 import { ProductionPanel } from '@/features/production/production-panel';
+import { VariantLinks } from '@/features/designs/variant-list';
 import { ShareBox } from '@/features/designs/share-box';
 import { QuoteForm, ShopAction } from '@/features/shops/shop-actions';
 import { addComment, deleteComment, report } from '@/lib/actions';
@@ -20,20 +21,21 @@ const load = cache((slug: string) => orNull(api<DesignDetail>(`/designs/${encode
 export async function generateMetadata({ params }: PageProps<'/designs/[slug]'>): Promise<Metadata> { const d = await load((await params).slug); return d ? { title: d.name, description: d.description } : {}; }
 const Reasons = () => <label>เหตุผล<select name="reason" required defaultValue=""><option value="" disabled>เลือกเหตุผล</option>{Object.entries(REPORT_REASONS).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>;
 
-export default async function DesignPage({ params }: PageProps<'/designs/[slug]'>) {
+export default async function DesignPage({ params, searchParams }: PageProps<'/designs/[slug]'>) {
   const d = await load((await params).slug); if (!d) notFound();
   const [clips, production] = await Promise.all([api<{ items: ClipView[] }>(`/clips?designId=${d.id}`), d.mine || d.viewerShop?.files ? orNull(api<ProductionView>(`/production/${d.id}`)) : null]);
+  const { variant } = await searchParams, picked = d.variants.find((v) => v.name === variant), images = picked?.imageUrl ? [picked.imageUrl, ...d.images.filter((src) => src !== picked.imageUrl)] : d.images;
   const c = d.campaign, shop = d.viewerShop, next = `/designs/${d.slug}`;
   return (
     <>
       <section className="grid items-center gap-8 py-6 md:grid-cols-2">
-        <Gallery images={d.images} name={d.name} className="aspect-square rounded-card md:aspect-4/3" />
+        <Gallery key={picked?.name} images={images} name={d.name} className="aspect-square rounded-card md:aspect-4/3" />
         <div className="grid min-w-0 gap-3"><h1>{d.name}</h1>
           <div className="flex flex-wrap items-center gap-3"><Link className="link" href={`/designers/${d.designer.id}`}>{d.designer.name}</Link><RankBadge rank={d.designer.rank} />{!d.mine && <FollowButton id={d.designer.id} following={d.following} next={next} />}</div>
-          {d.status !== 'VALIDATION' && <p><DesignBadge status={d.status} /></p>}<p>{d.description}</p>{d.sizes.length > 0 && <p>ไซซ์ที่เปิดขาย: <b>{d.sizes.join(', ')}</b></p>}<Attachments files={d.files} links={d.links} />
+          {d.status !== 'VALIDATION' && <p><DesignBadge status={d.status} /></p>}<p>{d.description}</p>{d.sizes.length > 0 && <p>ไซซ์ที่เปิดขาย: <b>{d.sizes.join(', ')}</b></p>}{d.variants.length > 0 && <VariantLinks items={d.variants} slug={d.slug} selected={picked?.name} />}<Attachments files={d.files} links={d.links} />
           {canShowInterest(d.status) && <div><OpenDate d={d} />{d.opensAt && <p className="text-sm text-gray">เป็นวันโดยประมาณ ดีไซเนอร์อาจเลื่อนได้</p>}</div>}
           {c && <div><p className="font-display text-2xl font-bold">{baht(c.priceSatang)}</p><Meter paid={c.paid} goal={c.goal} /><p><b>ชำระแล้ว {c.paid} จาก {c.goal} ชิ้น</b> · ปิดจอง {thaiDate(c.closesAt)}</p><p className="text-sm text-gray">ผลิตโดย <Link className="link" href={`/shops/${c.shop.id}`}>{c.shop.name}</Link> ใช้เวลาประมาณ {c.leadDays} วันหลังปิดจอง</p></div>}
-          {c?.open && d.mine ? <p className="text-sm text-gray">ผลงานของคุณกำลังเปิดจอง เจ้าของผลงานจองเองไม่ได้</p> : c?.open && c.producing ? <p className="text-sm text-gray">ร้านของคุณผลิตงานนี้ จึงจองเองไม่ได้</p> : c?.open && c.staff ? <p className="text-sm text-gray">บัญชีทีมงานจองสินค้าไม่ได้ เพราะเป็นผู้ปิดแคมเปญและอนุมัติคืนเงิน</p> : c?.open ? <><Link className="btn justify-self-start" href={`/checkout/${d.slug}`}>พรีออเดอร์ {baht(c.priceSatang)}</Link><p className="text-sm text-gray">ยอดไม่ถึง {c.goal} ชิ้น ระบบคืนเงินที่จ่ายมาเต็มจำนวน</p></> : canShowInterest(d.status) && shop ? <div>{!shop.makes ? <p className="text-sm text-gray">ประเภทร้านของคุณรับผลิตหมวด{d.category}ไม่ได้ ถ้าร้านทำได้ แจ้งทีมงานให้เพิ่มประเภท</p> : shop.verified ? <><ShopAction d={d} shop={shop} next={next} /><p className="mt-2 text-sm text-gray">{d.status !== 'PLANNING' ? 'ดีไซเนอร์จะเห็นชื่อร้านของคุณ เสนอราคาได้เมื่อผลงานถึงขั้นหาร้านผลิต' : shop.quoted ? 'รอดีไซเนอร์เลือกร้าน' : 'เสนอราคาได้จนกว่าดีไซเนอร์จะเปิดจอง'}</p></> : <p className="text-sm text-gray">ร้านของคุณต้องผ่านการยืนยันจากทีมงานก่อน จึงจะยื่นข้อเสนอผลิตได้</p>}</div> : canShowInterest(d.status) && <><InterestButton d={d} next={next} /><p className="text-sm text-gray">สนใจซื้อไม่ใช่คำสั่งซื้อ</p></>}
+          {c?.open && d.mine ? <p className="text-sm text-gray">ผลงานของคุณกำลังเปิดจอง เจ้าของผลงานจองเองไม่ได้</p> : c?.open && c.producing ? <p className="text-sm text-gray">ร้านของคุณผลิตงานนี้ จึงจองเองไม่ได้</p> : c?.open && c.staff ? <p className="text-sm text-gray">บัญชีทีมงานจองสินค้าไม่ได้ เพราะเป็นผู้ปิดแคมเปญและอนุมัติคืนเงิน</p> : c?.open ? <><Link className="btn justify-self-start" href={`/checkout/${d.slug}${picked ? `?variant=${encodeURIComponent(picked.name)}` : ''}`}>พรีออเดอร์ {baht(c.priceSatang)}</Link><p className="text-sm text-gray">ยอดไม่ถึง {c.goal} ชิ้น ระบบคืนเงินที่จ่ายมาเต็มจำนวน</p></> : canShowInterest(d.status) && shop ? <div>{!shop.makes ? <p className="text-sm text-gray">ประเภทร้านของคุณรับผลิตหมวด{d.category}ไม่ได้ ถ้าร้านทำได้ แจ้งทีมงานให้เพิ่มประเภท</p> : shop.verified ? <><ShopAction d={d} shop={shop} next={next} /><p className="mt-2 text-sm text-gray">{d.status !== 'PLANNING' ? 'ดีไซเนอร์จะเห็นชื่อร้านของคุณ เสนอราคาได้เมื่อผลงานถึงขั้นหาร้านผลิต' : shop.quoted ? 'รอดีไซเนอร์เลือกร้าน' : 'เสนอราคาได้จนกว่าดีไซเนอร์จะเปิดจอง'}</p></> : <p className="text-sm text-gray">ร้านของคุณต้องผ่านการยืนยันจากทีมงานก่อน จึงจะยื่นข้อเสนอผลิตได้</p>}</div> : canShowInterest(d.status) && <><InterestButton d={d} next={next} /><p className="text-sm text-gray">สนใจซื้อไม่ใช่คำสั่งซื้อ</p></>}
           <LikeButton d={d} next={next} /></div>
       </section>
       {shop?.verified && shop.makes && !shop.quoted && d.status === 'PLANNING' && <div id="quote"><Panel title="เสนอราคาผลิต"><QuoteForm id={d.id} /></Panel></div>}

@@ -4,11 +4,11 @@ import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
 import { PrismaService } from '../common/prisma.service.js';
 import { ZodPipe } from '../common/zod.pipe.js';
-import { DesignsService } from '../designs/designs.service.js';
+import { DesignsService, variantList } from '../designs/designs.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { lockCampaign, PaymentsService } from '../payments/payments.js';
 
-const include = { payment: true, review: { select: { id: true } }, campaign: { include: { design: true } } } satisfies Prisma.OrderInclude;
+const include = { payment: true, review: { select: { id: true } }, campaign: { include: { design: { include: { variants: variantList } } } } } satisfies Prisma.OrderInclude;
 
 const ADMIN_PAGE_SIZE = 20;
 export const shipmentOf = (o: { carrier: string | null; trackingNumber: string | null; shippedAt: Date | null }): Shipment | null =>
@@ -21,8 +21,8 @@ export class OrdersService {
   private async views(rows: Prisma.OrderGetPayload<{ include: typeof include }>[]): Promise<OrderView[]> {
     const paid = await this.designs.paidUnits(rows.map((r) => r.campaignId));
     return rows.map((o) => ({
-      id: o.id, number: o.number, status: o.status, quantity: o.quantity, size: o.size, payMode: o.payMode, amountSatang: o.amountSatang, refundReason: o.refundReason, refundRejection: o.refundRejection, reviewed: !!o.review, createdAt: o.createdAt.toISOString(),
-      design: { slug: o.campaign.design.slug, name: o.campaign.design.name, imageUrl: o.campaign.design.imageUrl, status: o.campaign.design.status },
+      id: o.id, number: o.number, status: o.status, quantity: o.quantity, size: o.size, variant: o.variant, payMode: o.payMode, amountSatang: o.amountSatang, refundReason: o.refundReason, refundRejection: o.refundRejection, reviewed: !!o.review, createdAt: o.createdAt.toISOString(),
+      design: { slug: o.campaign.design.slug, name: o.campaign.design.name, imageUrl: o.campaign.design.variants.find((v) => v.name === o.variant)?.imageUrl ?? o.campaign.design.imageUrl, status: o.campaign.design.status },
       campaign: { goal: o.campaign.goal, paid: paid.get(o.campaignId) ?? 0 },
       payment: o.payment && { id: o.payment.id, status: o.payment.status, simulated: o.payment.provider === 'mock' },
       shipment: shipmentOf(o),
@@ -41,13 +41,15 @@ export class OrdersService {
     if (user.role === 'ADMIN') throw new ForbiddenException('บัญชีทีมงานจองสินค้าไม่ได้');
     const order = await this.db.$transaction(async (tx) => {
       await lockCampaign(tx, input.campaignId);
-      const c = await tx.campaign.findUnique({ where: { id: input.campaignId }, include: { design: true, shop: { select: { ownerId: true } } } });
+      const c = await tx.campaign.findUnique({ where: { id: input.campaignId }, include: { design: { include: { variants: true } }, shop: { select: { ownerId: true } } } });
       if (!c) throw new NotFoundException('ไม่พบแคมเปญนี้');
       if (c.design.designerId === user.id) throw new ForbiddenException('จองผลงานของตัวเองไม่ได้');
       if (c.shop.ownerId === user.id) throw new ForbiddenException('จองงานที่ร้านของตัวเองผลิตไม่ได้');
       if (c.closedAt || c.closesAt <= new Date() || c.design.status !== 'PREORDER') throw new ConflictException('แคมเปญนี้ปิดรับจองแล้ว');
       if (needsSize(c.design.category) && !(input.size && c.design.sizes.includes(input.size))) throw new BadRequestException('เลือกไซซ์ที่เปิดขาย');
-      return tx.order.create({ data: { campaignId: c.id, buyerId: user.id, quantity: input.quantity, size: needsSize(c.design.category) ? input.size : null, payMode: input.payMode, address: input.address, amountSatang: orderAmount(c.priceSatang, input.quantity, input.payMode) } });
+      const { variants } = c.design;
+      if (variants.length && !variants.some((v) => v.name === input.variant)) throw new BadRequestException('เลือกรูปแบบที่เปิดขาย');
+      return tx.order.create({ data: { campaignId: c.id, buyerId: user.id, quantity: input.quantity, size: needsSize(c.design.category) ? input.size : null, variant: variants.length ? input.variant : null, payMode: input.payMode, address: input.address, amountSatang: orderAmount(c.priceSatang, input.quantity, input.payMode) } });
     });
     try { return { id: order.id, paymentId: (await this.payments.start({ orderId: order.id, amountSatang: order.amountSatang, method: input.method })).id }; }
     catch (e) { await this.db.order.update({ where: { id: order.id }, data: { status: 'PAYMENT_FAILED' } }); throw e; }
@@ -78,7 +80,7 @@ export class OrdersService {
     const pages = Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)), page = Math.min(requested, pages);
     const rows = await this.db.order.findMany({ where: { status }, orderBy: [{ createdAt: 'desc' }, { number: 'desc' }], skip: (page - 1) * ADMIN_PAGE_SIZE, take: ADMIN_PAGE_SIZE,
       include: { buyer: { select: { name: true } }, campaign: { select: { shop: { select: { name: true } }, design: { select: { slug: true, name: true } } } } } });
-    return { page, pages, total, counts, items: rows.map((o) => ({ id: o.id, number: o.number, status: o.status, quantity: o.quantity, size: o.size, payMode: o.payMode, amountSatang: o.amountSatang, createdAt: o.createdAt.toISOString(),
+    return { page, pages, total, counts, items: rows.map((o) => ({ id: o.id, number: o.number, status: o.status, quantity: o.quantity, size: o.size, variant: o.variant, payMode: o.payMode, amountSatang: o.amountSatang, createdAt: o.createdAt.toISOString(),
       buyer: o.buyer.name, shop: o.campaign.shop.name, design: o.campaign.design, refundReason: o.refundReason, refundRejection: o.refundRejection, shipment: shipmentOf(o) })) };
   }
   refundRequests() { return this.db.order.findMany({ where: { status: 'REFUND_REQUESTED' }, select: { id: true, number: true, quantity: true, size: true, amountSatang: true, refundReason: true, buyer: { select: { name: true } } }, orderBy: { createdAt: 'asc' } }); }

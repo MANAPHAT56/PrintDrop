@@ -34,12 +34,13 @@ export class ImageStorage {
   async exists(key: string) { return KEY.test(key) && access(this.path(key)).then(() => true, () => false); }
   async read(key: string) { try { return await readFile(this.path(key)); } catch { throw new NotFoundException(); } }
   /** ภาพใหม่ต้องอัปโหลดแล้ว ภาพเดิมใช้ได้เฉพาะของโพสต์นี้ */
+  async url(value: string, current: string[] = []) {
+    if (current.includes(value)) return value;
+    if (!(await this.exists(value))) throw new BadRequestException('ไม่พบภาพที่อัปโหลด');
+    return `/files/images/${value}`;
+  }
   async resolve(images: string[], current: string[] = []) {
-    const urls = await Promise.all(images.map(async (v) => {
-      if (current.includes(v)) return v;
-      if (!(await this.exists(v))) throw new BadRequestException('ไม่พบภาพที่อัปโหลด');
-      return `/files/images/${v}`;
-    }));
+    const urls = await Promise.all(images.map((v) => this.url(v, current)));
     if (new Set(urls).size !== urls.length) throw new BadRequestException('มีภาพซ้ำกัน');
     return { imageUrl: urls[0]!, moreImages: urls.slice(1) };
   }

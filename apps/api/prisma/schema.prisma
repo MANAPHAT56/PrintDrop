@@ -196,9 +196,22 @@ model Design {
   clips                Clip[]
   productionFiles      ProductionFile[]
   productionAgreements ProductionAgreement[]
+  variants             DesignVariant[]
 
   @@index([moderation, status, createdAt])
   @@index([designerId])
+}
+
+/// รูปแบบสินค้า เช่น สี ทุกแบบราคาเดียวกัน แก้ไม่ได้หลังมีใบเสนอราคา คำสั่งซื้อจึงอ้างด้วยชื่อได้
+model DesignVariant {
+  designId String  @db.Uuid
+  name     String
+  position Int
+  /// ภาพปกของรูปแบบ ไม่นับรวมภาพของโพสต์
+  imageUrl String?
+  design   Design  @relation(fields: [designId], references: [id])
+
+  @@id([designId, name])
 }
 
 /// วิดีโอสั้น ยอดจองและสนใจซื้ออยู่ที่ผลงานที่ผูกไว้
@@ -384,6 +397,8 @@ model Order {
   quantity        Int
   /// ไซซ์ที่ผู้ซื้อเลือก หนึ่งคำสั่งซื้อต่อหนึ่งไซซ์
   size            String?
+  /// ชื่อรูปแบบที่ผู้ซื้อเลือก หนึ่งคำสั่งซื้อต่อหนึ่งรูปแบบ
+  variant         String?
   payMode         PayMode
   amountSatang    Int
   address         String

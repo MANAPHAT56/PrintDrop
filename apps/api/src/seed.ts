@@ -133,7 +133,19 @@ async function seedClips(db: PrismaClient) {
   } });
   return true;
 }
-const seedExtras = async (db: PrismaClient) => { const orders = await seedOrderExamples(db), roles = await seedRoleOrders(db), dates = await seedOpenDates(db), images = await seedImages(db), premium = await seedPremium(db), clothing = await seedClothing(db), clips = await seedClips(db); return orders || roles || dates || images || premium || clothing || clips; };
+/** รูปแบบสีตัวอย่าง และกระจายสีให้คำสั่งซื้อตัวอย่างเดิม ข้ามถ้ามีรูปแบบอยู่แล้ว */
+async function seedVariants(db: PrismaClient) {
+  const cat = await db.design.findFirst({ where: { slug: 'cat-pilot', designerId: DEMO.mali, variants: { none: {} } }, select: { id: true } });
+  if (!cat) return false;
+  const variants = [['สีฟ้า', 'cat'], ['สีชมพู', 'cat-pink'], ['สีเขียว', 'cat-green']] as const;
+  await db.$transaction(async (tx) => {
+    await tx.designVariant.createMany({ data: variants.map(([name, art], position) => ({ designId: cat.id, name, position, imageUrl: `/art/${art}.jpg` })) });
+    const orders = await tx.order.findMany({ where: { variant: null, campaign: { designId: cat.id } }, select: { id: true }, orderBy: { number: 'asc' } });
+    for (const [i, [name]] of variants.entries()) await tx.order.updateMany({ where: { id: { in: orders.filter((_, n) => n % variants.length === i).map((o) => o.id) } }, data: { variant: name } });
+  });
+  return true;
+}
+const seedExtras = async (db: PrismaClient) => { const orders = await seedOrderExamples(db), roles = await seedRoleOrders(db), dates = await seedOpenDates(db), images = await seedImages(db), premium = await seedPremium(db), clothing = await seedClothing(db), clips = await seedClips(db), variants = await seedVariants(db); return orders || roles || dates || images || premium || clothing || clips || variants; };
 
 export async function seed(databaseUrl: string) {
   const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
