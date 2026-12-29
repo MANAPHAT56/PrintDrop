@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { canShowInterest, COUNTED_ORDER_STATUSES, DESIGNER_NEXT, EDITABLE_STATUSES, isBeforePreorder, type createDesignInput, type DesignCard, type DesignDetail, type listDesignsQuery, type Me, type moderateInput, rankOf, type updateDesignInput } from '@printdrop/shared';
+import { canShowInterest, COUNTED_ORDER_STATUSES, DESIGNER_NEXT, EDITABLE_STATUSES, isBeforePreorder, type createDesignInput, type DesignCard, type DesignDetail, type DesignerProfile, earnedTrophies, type listDesignsQuery, type Me, type moderateInput, rankOf, type Trophy, TROPHY_KEYS, type TrophyStats, type updateDesignInput } from '@printdrop/shared';
 import type { z } from 'zod';
 import { PrismaService } from '../common/prisma.service.js';
 import { ImageStorage } from '../files/files.js';
@@ -59,10 +59,11 @@ export class DesignsService {
     if (q.following && !user) throw new UnauthorizedException('กรุณาเข้าสู่ระบบ');
     const count = (table: 'Like' | 'Interest', extra = Prisma.empty) => Prisma.sql`(SELECT count(*) FROM ${Prisma.raw(`"${table}"`)} x WHERE x."designId" = d.id ${extra}) DESC,`;
     // กำลังมาแรง = ไลค์ใน 7 วันล่าสุด
-    const order = { trending: count('Like', Prisma.sql`AND x."createdAt" > now() - interval '7 days'`), likes: count('Like'), interests: count('Interest'), latest: Prisma.empty }[q.sort];
+    const order = { trending: count('Like', Prisma.sql`AND x."createdAt" > now() - interval '7 days'`), likes: count('Like'), interests: count('Interest'), latest: Prisma.empty,
+      closing: Prisma.sql`(SELECT c."closesAt" FROM "Campaign" c WHERE c."designId" = d.id AND d.status = 'PREORDER') ASC NULLS LAST,` }[q.sort];
     const ids = await this.db.$queryRaw<{ id: string }[]>`
       SELECT d.id FROM "Design" d WHERE d.moderation = 'APPROVED'
-      ${q.category ? Prisma.sql`AND d.category = ${q.category}` : Prisma.empty} ${q.status ? Prisma.sql`AND d.status::text = ${q.status}` : Prisma.empty}
+      ${q.category ? Prisma.sql`AND d.category = ${q.category}` : Prisma.empty} ${q.status ? Prisma.sql`AND d.status::text = ANY(${q.status})` : Prisma.empty}
       ${q.following && user ? Prisma.sql`AND EXISTS (SELECT 1 FROM "Follow" f WHERE f."designerId" = d."designerId" AND f."followerId" = ${user.id}::uuid)` : Prisma.empty}
       ORDER BY ${order} d."createdAt" DESC, d.id LIMIT ${PAGE_SIZE + 1} OFFSET ${(q.page - 1) * PAGE_SIZE}`;
     const pageIds = ids.slice(0, PAGE_SIZE).map((x) => x.id), rows = new Map((await this.db.design.findMany({ where: { id: { in: pageIds } }, include })).map((r) => [r.id, r]));
@@ -98,15 +99,40 @@ export class DesignsService {
   }
   pending() { return this.db.design.findMany({ where: { moderation: 'PENDING' }, orderBy: { createdAt: 'asc' }, include: { designer: { select: { name: true } } } }); }
 
-  async profile(id: string, user?: Me) {
+  private async trophyStats(id: string): Promise<TrophyStats> {
+    const [row] = await this.db.$queryRaw<TrophyStats[]>`
+      SELECT (SELECT coalesce(max(x.n), 0)::int FROM (SELECT count(*) AS n FROM "Like" l JOIN "Design" d ON d.id = l."designId" WHERE d."designerId" = ${id}::uuid AND d.moderation = 'APPROVED' GROUP BY d.id) x) AS "topLikes",
+        (SELECT count(*)::int FROM "Follow" WHERE "designerId" = ${id}::uuid) AS followers,
+        (SELECT count(*)::int FROM "Design" WHERE "designerId" = ${id}::uuid AND status IN ('PRODUCTION', 'SHIPPING', 'COMPLETED')) AS funded,
+        (SELECT count(*)::int FROM "Design" WHERE "designerId" = ${id}::uuid AND status = 'COMPLETED') AS completed,
+        (SELECT coalesce(sum(o.quantity), 0)::int FROM "Order" o JOIN "Campaign" c ON c.id = o."campaignId" JOIN "Design" d ON d.id = c."designId" WHERE d."designerId" = ${id}::uuid AND o.status::text = ANY(${counted})) AS units`;
+    return row!;
+  }
+  /** ถอนได้เฉพาะถ้วยที่ได้อยู่ */
+  async revokeTrophy(designerId: string, trophy: Trophy, reason: string, user: Me) {
+    if (!earnedTrophies(await this.trophyStats(designerId)).includes(trophy)) throw new ConflictException('ดีไซเนอร์ยังไม่ได้ถ้วยนี้');
+    const { count } = await this.db.trophyRevocation.createMany({ data: { designerId, trophy, reason, revokedById: user.id }, skipDuplicates: true });
+    if (!count) throw new ConflictException('ถ้วยนี้ถูกถอนไปแล้ว');
+  }
+  async restoreTrophy(designerId: string, trophy: Trophy) { await this.db.trophyRevocation.deleteMany({ where: { designerId, trophy } }); }
+
+  async profile(id: string, user?: Me): Promise<DesignerProfile> {
     const u = await this.db.user.findFirst({ where: { id, role: 'DESIGNER' }, include: { _count: { select: { followers: true } } } });
     if (!u) throw new NotFoundException('ไม่พบดีไซเนอร์นี้');
-    const [rows, ranks, reviews, follow] = await Promise.all([
+    const [rows, ranks, reviews, follow, stats, revocations, partners] = await Promise.all([
       this.db.design.findMany({ where: { designerId: id, moderation: 'APPROVED' }, include, orderBy: { createdAt: 'desc' }, take: 100 }), this.ranks([id]),
       this.db.review.findMany({ where: { order: { campaign: { design: { designerId: id } } } }, include: { order: { select: { buyer: { select: { name: true } }, campaign: { select: { design: { select: { name: true } } } } } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
       user ? this.db.follow.count({ where: { followerId: user.id, designerId: id } }) : 0,
+      this.trophyStats(id), this.db.trophyRevocation.findMany({ where: { designerId: id } }),
+      this.db.$queryRaw<DesignerProfile['partners']>`
+        SELECT s.id, s.name, count(*)::int AS projects FROM "Campaign" c JOIN "Design" d ON d.id = c."designId" JOIN "Shop" s ON s.id = c."shopId"
+        WHERE d."designerId" = ${id}::uuid AND d.status = 'COMPLETED' AND s.verified
+          AND (SELECT e.confirmed FROM "PartnershipEvent" e WHERE e."designerId" = d."designerId" AND e."shopId" = s.id ORDER BY e.id DESC LIMIT 1)
+        GROUP BY s.id ORDER BY projects DESC, s.name`,
     ]);
-    return { id, name: u.name, bio: u.bio, rank: ranks.get(id) ?? 'Bronze', followers: u._count.followers, following: follow > 0, designs: await this.cards(rows, user),
+    const earned = earnedTrophies(stats), revoked = new Map(revocations.map((r) => [r.trophy, r.reason])), seesReason = user?.id === id || user?.role === 'ADMIN';
+    return { id, name: u.name, bio: u.bio, rank: ranks.get(id) ?? 'Bronze', followers: u._count.followers, following: follow > 0, designs: await this.cards(rows, user), partners,
+      trophies: TROPHY_KEYS.map((key) => ({ key, earned: earned.includes(key) && !revoked.has(key), revoked: seesReason ? (revoked.get(key) ?? null) : null })),
       reviews: reviews.map((r) => ({ id: r.id, score: r.designScore, text: r.text, author: r.order.buyer.name, design: r.order.campaign.design.name })) };
   }
 

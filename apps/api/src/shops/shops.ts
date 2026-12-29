@@ -1,5 +1,5 @@
 import { Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
-import { canShowProductionInterest, type Me, moderateShopInput, quoteInput, type ShopApplication, shopApplicationInput, type ShopDetail, type ShopProfile, shopProfileInput, type ShopSummary, weightedScore } from '@printdrop/shared';
+import { canShowProductionInterest, type Me, moderateShopInput, quoteInput, type ShopApplication, shopApplicationInput, type ShopDetail, type ShopPartner, type ShopProfile, shopProfileInput, type ShopSummary, weightedScore } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
 import { isUniqueViolation, PrismaService } from '../common/prisma.service.js';
@@ -58,6 +58,20 @@ export class ShopsService {
       if (!owner.count) throw new ConflictException('บัญชีนี้เปลี่ยนเป็นบทบาทอื่นแล้ว เปิดร้านไม่ได้');
     });
   }
+  /** ดีไซเนอร์ที่ร้านส่งมอบงานให้สำเร็จแล้ว */
+  partners(user: Me) {
+    return this.db.$queryRaw<ShopPartner[]>`
+      SELECT u.id, u.name, count(*)::int AS projects,
+        coalesce((SELECT e.confirmed FROM "PartnershipEvent" e WHERE e."designerId" = u.id AND e."shopId" = s.id ORDER BY e.id DESC LIMIT 1), false) AS confirmed
+      FROM "Campaign" c JOIN "Shop" s ON s.id = c."shopId" JOIN "Design" d ON d.id = c."designId" JOIN "User" u ON u.id = d."designerId"
+      WHERE s."ownerId" = ${user.id}::uuid AND d.status = 'COMPLETED' GROUP BY s.id, u.id ORDER BY confirmed, projects DESC, u.name`;
+  }
+  /** ชื่อร้านขึ้นบนโปรไฟล์ดีไซเนอร์เมื่อร้านยืนยัน ทุกการเปลี่ยนแปลงเพิ่มแถวใหม่ไว้ตรวจสอบ */
+  async confirmPartner(designerId: string, user: Me, confirmed: boolean) {
+    const [shop, partner] = await Promise.all([this.db.shop.findUnique({ where: { ownerId: user.id }, select: { id: true } }), this.partners(user).then((rows) => rows.find((p) => p.id === designerId))]);
+    if (!shop || !partner) throw new ConflictException('ยืนยันได้เฉพาะดีไซเนอร์ที่ร้านส่งมอบงานสำเร็จแล้ว');
+    if (partner.confirmed !== confirmed) await this.db.partnershipEvent.create({ data: { shopId: shop.id, designerId, confirmed } });
+  }
   /** ถอนได้เสมอ แต่กดสนใจได้เฉพาะก่อนถึงขั้นหาร้านผลิต */
   async interest(designId: string, user: Me, on: boolean) {
     const shop = await this.db.shop.findUnique({ where: { ownerId: user.id } });
@@ -83,6 +97,9 @@ export class ShopsController {
   @Get('shops') list() { return this.shops.list(); }
   @Get('shops/mine') @Auth('SHOP') mine(@User() user: Me) { return this.shops.mine(user); }
   @Put('shops/mine') @HttpCode(204) @Auth('SHOP') update(@Body(new ZodPipe(shopProfileInput)) b: ShopProfile, @User() user: Me) { return this.shops.update(b, user); }
+  @Get('shops/mine/partners') @Auth('SHOP') partners(@User() user: Me) { return this.shops.partners(user); }
+  @Put('shops/mine/partners/:id') @HttpCode(204) @Auth('SHOP') confirm(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.shops.confirmPartner(id, user, true); }
+  @Delete('shops/mine/partners/:id') @HttpCode(204) @Auth('SHOP') unconfirm(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.shops.confirmPartner(id, user, false); }
   @Get('shops/application') @Auth('BUYER') application(@User() user: Me) { return this.shops.application(user); }
   @Put('shops/application') @HttpCode(204) @Auth('BUYER') apply(@Body(new ZodPipe(shopApplicationInput)) b: z.infer<typeof shopApplicationInput>, @User() user: Me) { return this.shops.apply(b, user); }
   @Get('shops/applications') @Auth('ADMIN') applications() { return this.shops.applications(); }

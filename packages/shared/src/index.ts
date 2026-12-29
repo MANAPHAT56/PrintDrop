@@ -48,6 +48,25 @@ export type Rank = 'Bronze' | 'Silver' | 'Gold' | 'Platinum';
 export const rankOf = (completed: number, paidUnits: number): Rank =>
   completed >= 10 && paidUnits >= 1000 ? 'Platinum' : completed >= 3 ? 'Gold' : completed >= 1 ? 'Silver' : 'Bronze';
 
+/** เกณฑ์ถ้วยรางวัลจาก IDEA.md ปรับตัวเลขที่นี่ที่เดียว likes, followers และ units ต้องมากกว่าเกณฑ์ */
+export const TROPHY_GOALS = { likes: 2000, followers: 1000, units: 500, completed: 3 } as const;
+export const TROPHY_KEYS = ['LIKED', 'FOLLOWED', 'FUNDED', 'BESTSELLER', 'DELIVERED'] as const;
+export type Trophy = (typeof TROPHY_KEYS)[number];
+const n = (v: number) => v.toLocaleString('en-US');
+export const TROPHIES: Record<Trophy, { name: string; rule: string }> = {
+  LIKED: { name: 'คนชอบเยอะ', rule: `มีโพสต์ที่ไลค์เกิน ${n(TROPHY_GOALS.likes)}` },
+  FOLLOWED: { name: 'ขวัญใจผู้ติดตาม', rule: `ผู้ติดตามเกิน ${n(TROPHY_GOALS.followers)} คน` },
+  FUNDED: { name: 'จองครบเป้า', rule: 'มีแคมเปญที่ยอดจ่ายจองถึงเป้า' },
+  BESTSELLER: { name: 'ขายดี', rule: `จ่ายจองสะสมเกิน ${n(TROPHY_GOALS.units)} ชิ้น` },
+  DELIVERED: { name: 'ส่งของได้จริง', rule: `ส่งครบ ${TROPHY_GOALS.completed} แคมเปญ` },
+};
+/** topLikes คือไลค์ของโพสต์ที่มากที่สุด ส่วน funded คือจำนวนแคมเปญที่ปิดจองแล้วถึงเป้า */
+export interface TrophyStats { topLikes: number; followers: number; funded: number; units: number; completed: number }
+export const earnedTrophies = (s: TrophyStats): Trophy[] => {
+  const earned: Record<Trophy, boolean> = { LIKED: s.topLikes > TROPHY_GOALS.likes, FOLLOWED: s.followers > TROPHY_GOALS.followers, FUNDED: s.funded > 0, BESTSELLER: s.units > TROPHY_GOALS.units, DELIVERED: s.completed >= TROPHY_GOALS.completed };
+  return TROPHY_KEYS.filter((k) => earned[k]);
+};
+
 /** อันดับคะแนนร้านถ่วงด้วยจำนวนรีวิว */
 export const weightedScore = (average: number, count: number) => (count ? (average * count + 4.5 * 10) / (count + 10) : 0);
 
@@ -57,10 +76,11 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const id = z.uuid();
 export const listDesignsQuery = z.object({
   category: z.enum(CATEGORIES).optional(),
-  status: z.enum(DESIGN_STATUSES).optional(),
+  /** ใส่ได้หลายสถานะ คั่นด้วยจุลภาค */
+  status: z.string().transform((v) => v.split(',')).pipe(z.array(z.enum(DESIGN_STATUSES)).max(DESIGN_STATUSES.length)).optional(),
   /** เฉพาะดีไซเนอร์ที่ติดตาม ต้องเข้าสู่ระบบ */
   following: z.literal('1').optional(),
-  sort: z.enum(['trending', 'likes', 'interests', 'latest']).default('trending'),
+  sort: z.enum(['trending', 'likes', 'interests', 'latest', 'closing']).default('trending'),
   page: z.coerce.number().int().min(1).max(1000).default(1),
 });
 export const createDesignInput = z.object({
@@ -91,6 +111,8 @@ export const createOrderInput = z.object({
 export const shipmentInput = z.object({ carrier: text(50), trackingNumber: z.string().trim().regex(/^[A-Za-z0-9-]{5,40}$/, 'เลขพัสดุใช้ได้เฉพาะ A-Z, 0-9 และขีด ยาว 5-40 ตัว') });
 export const pageQuery = z.object({ page: z.coerce.number().int().min(1).max(1000).default(1) });
 export const listOrdersQuery = pageQuery.extend({ status: z.enum(ORDER_STATUSES).optional() });
+export const trophyKey = z.enum(TROPHY_KEYS);
+export const revokeTrophyInput = z.object({ reason: text(300) });
 export const refundRequestInput = z.object({ reason: text(300) });
 export const mockPaymentInput = z.object({ outcome: z.enum(['SUCCEEDED', 'FAILED']) });
 const score = z.number().int().min(1).max(5);
@@ -167,6 +189,16 @@ export interface DesignCard {
   viewerShop: { verified: boolean; interested: boolean; quoted: boolean } | null;
   campaign: CampaignView | null;
 }
+export interface DesignerProfile {
+  id: string; name: string; bio: string; rank: Rank; followers: number; following: boolean; designs: DesignCard[];
+  /** revoked คือเหตุผลที่ทีมงานถอน ส่งให้เฉพาะเจ้าของและทีมงาน */
+  trophies: { key: Trophy; earned: boolean; revoked: string | null }[];
+  /** เฉพาะร้านที่ยืนยันแล้ว projects นับงานที่ส่งมอบสำเร็จ */
+  partners: { id: string; name: string; projects: number }[];
+  reviews: { id: string; score: number; text: string; author: string; design: string }[];
+}
+/** ดีไซเนอร์ที่ร้านเคยส่งมอบงานให้สำเร็จ */
+export interface ShopPartner { id: string; name: string; projects: number; confirmed: boolean }
 export interface CommentView { id: string; text: string; author: string; mine: boolean; createdAt: string }
 export interface DesignDetail extends DesignCard { commentList: CommentView[] }
 export interface OrderView {

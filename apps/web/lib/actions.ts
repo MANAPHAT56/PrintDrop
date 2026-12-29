@@ -34,6 +34,10 @@ export async function toggleLike(p: ActionState, d: FormData) { return toggle('/
 export async function toggleInterest(p: ActionState, d: FormData) { return toggle('/designs/:id/interest')(p, d); }
 export async function toggleProduction(p: ActionState, d: FormData) { return toggle('/designs/:id/production-interest')(p, d); }
 export async function toggleFollow(p: ActionState, d: FormData) { return toggle('/designers/:id/follow')(p, d); }
+export async function togglePartner(p: ActionState, d: FormData) { return toggle('/shops/mine/partners/:id')(p, d); }
+const trophy = (d: FormData) => `/designers/${seg(d, 'designerId')}/trophies/${seg(d, 'trophy')}/revocation`;
+export async function revokeTrophy(_: ActionState, d: FormData) { return run(() => api(trophy(d), { method: 'PUT', body: { reason: str(d, 'reason') } })); }
+export async function restoreTrophy(_: ActionState, d: FormData) { return run(() => api(trophy(d), { method: 'DELETE' })); }
 export async function addComment(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/comments`, { method: 'POST', body: { text: str(d, 'text') } }), 'โพสต์แล้ว', localPath(str(d, 'next'))); }
 export async function deleteComment(_: ActionState, d: FormData) { return run(() => api(`/comments/${seg(d, 'id')}`, { method: 'DELETE' })); }
 export async function report(_: ActionState, d: FormData) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { loadConfig } from '../src/config.js';
+import { earnedTrophies } from '@printdrop/shared';
 import { DEMO, demoId } from '../src/seed.js';
 import { start } from './harness.js';
 
@@ -449,4 +450,50 @@ test('บัญชีทีมงานจองสินค้าไม่ไ�
   assert.deepEqual([c.staff, (await seen(DEMO.ploy)).staff, (await seen(null)).staff], [true, false, false]);
   const r = await order(DEMO.admin, c.id); assert.equal(r.status, 403); assert.match(r.body.message, /ทีมงาน/);
   assert.equal(await t.db.order.count({ where: { buyerId: DEMO.admin } }), 0);
+});
+
+test('ฟีดกรองหลายสถานะพร้อมกัน และเรียงใกล้ปิดจองก่อน', async () => {
+  const feed = async (q: string) => (await t.call(null, 'GET', `/designs?${q}`)).body.items as { status: string; campaign: { closesAt: string } | null }[];
+  const upcoming = await feed('status=VALIDATION,PLANNING');
+  assert.deepEqual([...new Set(upcoming.map((d) => d.status))].sort(), ['PLANNING', 'VALIDATION']);
+  assert.equal((await t.call(null, 'GET', '/designs?status=PREORDER,X')).status, 400);
+  const all = await feed('sort=closing'), open = all.filter((d) => d.status === 'PREORDER');
+  assert.ok(open.length > 1 && all.slice(0, open.length).every((d) => d.status === 'PREORDER'), 'งานที่เปิดจองต้องอยู่ก่อน');
+  const closes = open.map((d) => d.campaign!.closesAt); assert.deepEqual(closes, [...closes].sort());
+});
+
+test('ถ้วยรางวัล: เกณฑ์ตรงขอบ และทีมงานถอนกับคืนได้พร้อมเหตุผล', async () => {
+  const none = { topLikes: 2000, followers: 1000, funded: 0, units: 500, completed: 2 };
+  assert.deepEqual(earnedTrophies(none), []);
+  assert.deepEqual(earnedTrophies({ topLikes: 2001, followers: 1001, funded: 1, units: 501, completed: 3 }), ['LIKED', 'FOLLOWED', 'FUNDED', 'BESTSELLER', 'DELIVERED']);
+  const cup = async (as: string | null, key = 'FUNDED') => (await t.call(as, 'GET', `/designers/${DEMO.ton}`)).body.trophies.find((x: { key: string }) => x.key === key);
+  const path = (key: string) => `/designers/${DEMO.ton}/trophies/${key}/revocation`, reason = 'พบบัญชีปลอม';
+  assert.deepEqual(await cup(null), { key: 'FUNDED', earned: true, revoked: null });
+  assert.equal((await cup(null, 'DELIVERED')).earned, false);
+  assert.equal((await t.call(DEMO.ton, 'PUT', path('FUNDED'), { reason })).status, 403);
+  assert.equal((await t.call(DEMO.admin, 'PUT', path('FUNDED'), { reason: ' ' })).status, 400);
+  assert.equal((await t.call(DEMO.admin, 'PUT', path('X'), { reason })).status, 400);
+  assert.equal((await t.call(DEMO.admin, 'PUT', path('LIKED'), { reason })).status, 409, 'ถอนถ้วยที่ยังไม่ได้ไม่ได้');
+  assert.equal((await t.call(DEMO.admin, 'PUT', path('FUNDED'), { reason })).status, 204);
+  assert.equal((await t.call(DEMO.admin, 'PUT', path('FUNDED'), { reason })).status, 409);
+  assert.deepEqual(await cup(DEMO.ploy), { key: 'FUNDED', earned: false, revoked: null }, 'คนอื่นต้องไม่เห็นเหตุผล');
+  assert.deepEqual(await cup(DEMO.ton), { key: 'FUNDED', earned: false, revoked: reason });
+  assert.equal((await t.call(DEMO.admin, 'DELETE', path('FUNDED'))).status, 204);
+  assert.equal((await cup(null)).earned, true);
+});
+
+test('ร้านที่ร่วมงาน: ขึ้นโปรไฟล์หลังร้านยืนยันเท่านั้น ถอนได้ และเก็บประวัติ', async () => {
+  const shown = async () => (await t.call(null, 'GET', `/designers/${DEMO.ton}`)).body.partners as { name: string; projects: number }[];
+  const mine = async () => (await t.call(DEMO.printhouse, 'GET', '/shops/mine/partners')).body as { id: string; projects: number; confirmed: boolean }[];
+  const path = `/shops/mine/partners/${DEMO.ton}`;
+  const row = async () => (await mine()).find((p) => p.id === DEMO.ton)!;
+  assert.deepEqual(await shown(), []); assert.deepEqual([(await row()).projects, (await row()).confirmed], [1, false]);
+  assert.equal((await t.call(DEMO.ton, 'PUT', path)).status, 403, 'ดีไซเนอร์ยืนยันแทนร้านไม่ได้');
+  assert.equal((await t.call(DEMO.layerlab, 'PUT', path)).status, 409, 'ร้านที่ไม่เคยส่งมอบงานให้ยืนยันไม่ได้');
+  assert.equal((await t.call(DEMO.printhouse, 'PUT', `/shops/mine/partners/${DEMO.fah}`)).status, 409, 'งานที่ยังส่งไม่ครบยืนยันไม่ได้');
+  assert.equal((await t.call(DEMO.printhouse, 'PUT', path)).status, 204); assert.equal((await t.call(DEMO.printhouse, 'PUT', path)).status, 204);
+  assert.deepEqual((await shown()).map((p) => [p.name, p.projects]), [['PrintHouse', 1]]);
+  assert.equal((await t.call(DEMO.printhouse, 'DELETE', path)).status, 204);
+  assert.deepEqual(await shown(), []); assert.equal((await row()).confirmed, false);
+  assert.deepEqual((await t.db.partnershipEvent.findMany({ orderBy: { id: 'asc' } })).map((e) => e.confirmed), [true, false]);
 });

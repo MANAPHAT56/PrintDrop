@@ -93,6 +93,16 @@ auth, designs, shops, campaigns, orders, payments, reviews, files
 - ร้านแก้ผ่าน `PUT /shops/mine` ได้เฉพาะช่องใน `shopProfileInput`
 - ลิงก์ติดต่อรับเฉพาะโดเมนของแต่ละช่องทาง และเว็บไซต์รับเฉพาะ http/https
 
+## ฟีด
+- `GET /designs?status=A,B` รับหลายสถานะ `sort=closing` เรียงงานที่ใกล้ปิดจองก่อน ปุ่มสถานะต่อ role อยู่ใน `features/designs/feed-filters.tsx`
+
+## ถ้วยรางวัลและร้านที่ร่วมงาน
+- เกณฑ์ถ้วยอยู่ที่ `TROPHY_GOALS` ใน `packages/shared` คำนวณสดตอนเปิด `GET /designers/:id` ไม่เก็บถ้วยที่ได้ลงฐานข้อมูล
+- ไลค์นับเฉพาะโพสต์ที่อนุมัติ จองครบเป้านับหลังปิดจองแล้วเท่านั้น
+- `PUT`/`DELETE /designers/:id/trophies/:trophy/revocation` เฉพาะทีมงาน เหตุผลส่งให้เฉพาะเจ้าของและทีมงาน
+- `GET /shops/mine/partners` และ `PUT`/`DELETE /shops/mine/partners/:designerId` เฉพาะร้านที่ส่งมอบงานให้ดีไซเนอร์คนนั้นสำเร็จแล้ว
+- `PartnershipEvent` เพิ่มแถวใหม่ทุกครั้งที่สถานะเปลี่ยน แถวล่าสุดคือสถานะปัจจุบัน
+
 ## โครงสร้างโค้ด
 - `apps/web` (Next.js): `app/` route, `features/<domain>/`, `components/ui/`, `styles/tokens.css`
 - `apps/api` (NestJS): หนึ่งโมดูลต่อหนึ่งโดเมน แยก controller กับ service ใช้ Prisma ตรงใน service และตรวจข้อมูลเข้าด้วย zod จาก `packages/shared`

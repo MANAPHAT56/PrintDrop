@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
-import { commentInput, createDesignInput, listDesignsQuery, type Me, moderateInput, pageQuery, shareInput, updateDesignInput } from '@printdrop/shared';
+import { commentInput, createDesignInput, listDesignsQuery, type Me, moderateInput, pageQuery, revokeTrophyInput, shareInput, type Trophy, trophyKey, updateDesignInput } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
 import { ZodPipe } from '../common/zod.pipe.js';
@@ -25,6 +25,8 @@ export class DesignsController {
   @Post('designs/:id/comments') @Auth() comment(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(commentInput)) b: z.infer<typeof commentInput>, @User() user: Me) { return this.designs.comment(id, b.text, user); }
   @Delete('comments/:id') @HttpCode(204) @Auth() deleteComment(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.designs.deleteComment(id, user); }
   @Get('designers/:id') profile(@Param('id', ParseUUIDPipe) id: string, @User() user?: Me) { return this.designs.profile(id, user); }
+  @Put('designers/:id/trophies/:trophy/revocation') @HttpCode(204) @Auth('ADMIN') revoke(@Param('id', ParseUUIDPipe) id: string, @Param('trophy', new ZodPipe(trophyKey)) trophy: Trophy, @Body(new ZodPipe(revokeTrophyInput)) b: z.infer<typeof revokeTrophyInput>, @User() user: Me) { return this.designs.revokeTrophy(id, trophy, b.reason, user); }
+  @Delete('designers/:id/trophies/:trophy/revocation') @HttpCode(204) @Auth('ADMIN') restore(@Param('id', ParseUUIDPipe) id: string, @Param('trophy', new ZodPipe(trophyKey)) trophy: Trophy) { return this.designs.restoreTrophy(id, trophy); }
   @Put('designers/:id/follow') @HttpCode(204) @Auth() follow(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.designs.follow(id, user, true); }
   @Delete('designers/:id/follow') @HttpCode(204) @Auth() unfollow(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.designs.follow(id, user, false); }
 }
