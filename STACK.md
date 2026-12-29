@@ -96,6 +96,8 @@ auth, designs, shops, campaigns, orders, payments, reviews, files
 ## ฟีด
 - `GET /designs?status=A,B` รับหลายสถานะ `sort=closing` เรียงงานที่ใกล้ปิดจองก่อน ปุ่มสถานะต่อ role อยู่ใน `features/designs/feed-filters.tsx`
 
+- `PUT /designs/:id/open-date` เฉพาะเจ้าของ ก่อนเปิดจอง ไม่ต้องตรวจโพสต์ใหม่ เก็บใน `Design.expectedOpenAt` และส่งเป็น `opensAt` เฉพาะที่ยังไม่เลยกำหนด
+
 ## ถ้วยรางวัลและร้านที่ร่วมงาน
 - เกณฑ์ถ้วยอยู่ที่ `TROPHY_GOALS` ใน `packages/shared` คำนวณสดตอนเปิด `GET /designers/:id` ไม่เก็บถ้วยที่ได้ลงฐานข้อมูล
 - ไลค์นับเฉพาะโพสต์ที่อนุมัติ จองครบเป้านับหลังปิดจองแล้วเท่านั้น

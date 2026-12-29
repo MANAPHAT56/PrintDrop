@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
-import { commentInput, createDesignInput, listDesignsQuery, type Me, moderateInput, pageQuery, revokeTrophyInput, shareInput, type Trophy, trophyKey, updateDesignInput } from '@printdrop/shared';
+import { commentInput, createDesignInput, listDesignsQuery, type Me, moderateInput, openDateInput, pageQuery, revokeTrophyInput, shareInput, type Trophy, trophyKey, updateDesignInput } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
 import { ZodPipe } from '../common/zod.pipe.js';
@@ -16,6 +16,7 @@ export class DesignsController {
   @Put('designs/:id') @HttpCode(204) @Auth('DESIGNER') update(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(updateDesignInput)) b: z.infer<typeof updateDesignInput>, @User() user: Me) { return this.designs.update(id, b, user); }
   @Delete('designs/:id') @HttpCode(204) @Auth('DESIGNER') remove(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.designs.remove(id, user); }
   @Post('designs/:id/moderate') @HttpCode(204) @Auth('ADMIN') moderate(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(moderateInput)) b: z.infer<typeof moderateInput>) { return this.designs.moderate(id, b); }
+  @Put('designs/:id/open-date') @HttpCode(204) @Auth('DESIGNER') openDate(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(openDateInput)) b: z.infer<typeof openDateInput>, @User() user: Me) { return this.designs.setOpenDate(id, b, user); }
   @Post('designs/:id/advance') @HttpCode(200) @Auth('DESIGNER') advance(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.designs.advance(id, user); }
   @Put('designs/:id/like') @HttpCode(204) @Auth() like(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.designs.like(id, user, true); }
   @Delete('designs/:id/like') @HttpCode(204) @Auth() unlike(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.designs.like(id, user, false); }

@@ -497,3 +497,19 @@ test('ร้านที่ร่วมงาน: ขึ้นโปรไฟล
   assert.deepEqual(await shown(), []); assert.equal((await row()).confirmed, false);
   assert.deepEqual((await t.db.partnershipEvent.findMany({ orderBy: { id: 'asc' } })).map((e) => e.confirmed), [true, false]);
 });
+
+test('วันเปิดจอง: เจ้าของตั้งและล้างได้ก่อนเปิดจอง เลยกำหนดแล้วไม่แสดง', async () => {
+  const d = await detail('monster-home'), path = `/designs/${d.id}/open-date`, at = (days: number) => ({ opensAt: new Date(Date.now() + days * 86_400_000).toISOString() });
+  assert.ok(d.opensAt, 'ข้อมูลตัวอย่างต้องมีวันเปิดจอง');
+  const soon = at(5);
+  assert.equal((await t.call(DEMO.mali, 'PUT', path, soon)).status, 404, 'ตั้งแทนคนอื่นไม่ได้');
+  assert.equal((await t.call(DEMO.ploy, 'PUT', path, soon)).status, 403);
+  for (const bad of [at(-2), at(400), { opensAt: 'x' }]) assert.equal((await t.call(DEMO.ton, 'PUT', path, bad)).status, 400);
+  assert.equal((await t.call(DEMO.ton, 'PUT', path, soon)).status, 204);
+  const seen = await detail('monster-home'); assert.equal(seen.opensAt, soon.opensAt); assert.equal(seen.status, d.status);
+  await t.db.design.update({ where: { id: d.id }, data: { expectedOpenAt: new Date(Date.now() - 2 * 86_400_000) } });
+  assert.equal((await detail('monster-home')).opensAt, null);
+  assert.equal((await t.call(DEMO.ton, 'PUT', path, { opensAt: null })).status, 204);
+  const open = await detail('old-guard');
+  assert.equal((await t.call(DEMO.ton, 'PUT', `/designs/${open.id}/open-date`, soon)).status, 409);
+});

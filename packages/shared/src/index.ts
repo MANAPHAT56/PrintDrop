@@ -92,6 +92,8 @@ export const becomeDesignerInput = z.object({ bio: z.string().trim().max(300) })
 export const updateDesignInput = createDesignInput.partial({ imageKey: true });
 /** revision คือฉบับที่ทีมงานเห็นตอนตรวจ กันการอนุมัติฉบับที่ถูกแก้ระหว่างนั้น */
 export const moderateInput = z.object({ approve: z.boolean(), revision: z.number().int().min(0) });
+/** วันที่คาดว่าจะเปิดจอง null คือยังไม่กำหนด */
+export const openDateInput = z.object({ opensAt: z.iso.datetime().nullable() });
 export const commentInput = z.object({ text: text(300) });
 export const shareInput = z.object({ channel: z.enum(SHARE_CHANNELS) });
 export const reportInput = z.object({ reason: z.enum(['SPAM', 'COPYRIGHT', 'IMPERSONATION']), detail: z.string().trim().max(300).optional(), designId: id.optional(), commentId: id.optional() })
@@ -182,6 +184,8 @@ export interface CampaignView { id: string; priceSatang: number; goal: number; p
 export interface DesignCard {
   id: string; slug: string; name: string; description: string; category: string; imageUrl: string; status: DesignStatus;
   designer: { id: string; name: string; rank: Rank };
+  /** วันที่คาดว่าจะเปิดจอง มีค่าเฉพาะก่อนเปิดจองและยังไม่เลยกำหนด */
+  opensAt: string | null;
   likes: number; interests: number; shares: number; comments: number; liked: boolean; interested: boolean; following: boolean;
   /** ผู้ที่เปิดดูเป็นเจ้าของผลงาน จึงจองและรีวิวไม่ได้ */
   mine: boolean;

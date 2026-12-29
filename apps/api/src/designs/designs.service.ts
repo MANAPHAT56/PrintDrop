@@ -1,12 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { canShowInterest, COUNTED_ORDER_STATUSES, DESIGNER_NEXT, EDITABLE_STATUSES, isBeforePreorder, type createDesignInput, type DesignCard, type DesignDetail, type DesignerProfile, earnedTrophies, type listDesignsQuery, type Me, type moderateInput, rankOf, type Trophy, TROPHY_KEYS, type TrophyStats, type updateDesignInput } from '@printdrop/shared';
+import { canShowInterest, COUNTED_ORDER_STATUSES, DESIGNER_NEXT, EDITABLE_STATUSES, isBeforePreorder, type createDesignInput, type DesignCard, type DesignDetail, type DesignerProfile, earnedTrophies, type listDesignsQuery, type Me, type moderateInput, type openDateInput, rankOf, type Trophy, TROPHY_KEYS, type TrophyStats, type updateDesignInput } from '@printdrop/shared';
 import type { z } from 'zod';
 import { PrismaService } from '../common/prisma.service.js';
 import { ImageStorage } from '../files/files.js';
 import { Prisma } from '../generated/prisma/client.js';
 
-const PAGE_SIZE = 24, MY_PAGE_SIZE = 5, counted = [...COUNTED_ORDER_STATUSES];
+const PAGE_SIZE = 24, MY_PAGE_SIZE = 5, counted = [...COUNTED_ORDER_STATUSES], DAY = 86_400_000;
 const include = {
   designer: { select: { id: true, name: true } },
   campaign: { include: { shop: { select: { id: true, name: true, ownerId: true } }, quote: { select: { leadDays: true } } } },
@@ -44,6 +44,7 @@ export class DesignsService {
     return rows.map((r) => ({
       id: r.id, slug: r.slug, name: r.name, description: r.description, category: r.category, imageUrl: r.imageUrl, status: r.status,
       designer: { ...r.designer, rank: ranks.get(r.designerId) ?? 'Bronze' },
+      opensAt: isBeforePreorder(r.status) && r.expectedOpenAt && +r.expectedOpenAt + DAY > Date.now() ? r.expectedOpenAt.toISOString() : null,
       likes: r._count.likes, interests: r._count.interests, shares: r._count.shares, comments: r._count.comments,
       liked: likedIds.has(r.id), interested: interestedIds.has(r.id), following: followingIds.has(r.designerId), mine: r.designerId === user?.id,
       viewerShop: shop && { verified: shop.verified, interested: shop.interests.some((x) => x.designId === r.id), quoted: shop.quotes.some((x) => x.designId === r.id) },
@@ -150,6 +151,14 @@ export class DesignsService {
       data: { name: input.name, description: input.description, category: input.category, ...(input.imageKey ? { imageUrl: `/files/images/${input.imageKey}` } : {}), moderation: 'PENDING', hiddenReason: null, revision: { increment: 1 } },
     });
     if (!count) throw new ConflictException('แก้ไขไม่ได้หลังมีร้านเสนอราคาหรือเปิดจองแล้ว');
+  }
+  /** เปลี่ยนได้จนกว่าจะเปิดจอง ไม่ต้องตรวจโพสต์ใหม่ เพราะไม่ได้แก้เนื้อหา */
+  async setOpenDate(id: string, { opensAt }: z.infer<typeof openDateInput>, user: Me) {
+    const at = opensAt ? new Date(opensAt) : null;
+    if (at && (+at + DAY <= Date.now() || +at > Date.now() + 366 * DAY)) throw new BadRequestException('วันเปิดจองต้องเป็นวันนี้ถึงไม่เกิน 1 ปีข้างหน้า');
+    await this.own(id, user);
+    const { count } = await this.db.design.updateMany({ where: { id, designerId: user.id, moderation: { not: 'REMOVED' }, status: { in: [...EDITABLE_STATUSES] } }, data: { expectedOpenAt: at } });
+    if (!count) throw new ConflictException('ผลงานนี้เปิดจองแล้ว');
   }
   /** ซ่อนจากทุกหน้า แต่เก็บข้อมูลไว้เผื่อมีรายงานหรือข้อพิพาท */
   async remove(id: string, user: Me) {

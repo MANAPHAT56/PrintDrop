@@ -71,7 +71,15 @@ async function seedRoleOrders(db: PrismaClient) {
   }, { timeout: 30_000 });
   return true;
 }
-const seedExtras = async (db: PrismaClient) => { const orders = await seedOrderExamples(db), roles = await seedRoleOrders(db); return orders || roles; };
+/** วันที่คาดว่าจะเปิดจอง ตั้งใจให้บางผลงานยังไม่กำหนด ไม่ทับค่าที่มีคนตั้งไว้ */
+async function seedOpenDates(db: PrismaClient) {
+  if (await db.design.count({ where: { expectedOpenAt: { not: null } } })) return false;
+  const day = (n: number) => new Date(`${new Date(Date.now() + n * DAY).toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' })}T00:00:00+07:00`);
+  let count = 0;
+  for (const [slug, n] of [['monster-home', 14], ['frog-desk', 30]] as const) count += (await db.design.updateMany({ where: { slug, status: { in: ['VALIDATION', 'PLANNING'] } }, data: { expectedOpenAt: day(n) } })).count;
+  return count > 0;
+}
+const seedExtras = async (db: PrismaClient) => { const orders = await seedOrderExamples(db), roles = await seedRoleOrders(db), dates = await seedOpenDates(db); return orders || roles || dates; };
 
 export async function seed(databaseUrl: string) {
   const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });

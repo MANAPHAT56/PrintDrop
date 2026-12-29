@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { DesignBadge, Meter, Panel, RankBadge, Stepper } from '@/components/ui';
 import { ActionForm } from '@/components/ui/action-form';
-import { FollowButton, InterestButton, LikeButton } from '@/features/designs/design-card';
+import { FollowButton, InterestButton, LikeButton, OpenDate } from '@/features/designs/design-card';
 import { ShareBox } from '@/features/designs/share-box';
 import { QuoteForm, ShopAction } from '@/features/shops/shop-actions';
 import { addComment, deleteComment, report } from '@/lib/actions';
@@ -26,6 +26,7 @@ export default async function DesignPage({ params }: PageProps<'/designs/[slug]'
         <div className="grid gap-3"><h1>{d.name}</h1>
           <div className="flex flex-wrap items-center gap-3"><Link className="link" href={`/designers/${d.designer.id}`}>{d.designer.name}</Link><RankBadge rank={d.designer.rank} />{!d.mine && <FollowButton id={d.designer.id} following={d.following} next={next} />}</div>
           {d.status !== 'VALIDATION' && <p><DesignBadge status={d.status} /></p>}<p>{d.description}</p>
+          {canShowInterest(d.status) && <div><OpenDate d={d} />{d.opensAt && <p className="text-sm text-gray">เป็นวันโดยประมาณ ดีไซเนอร์อาจเลื่อนได้</p>}</div>}
           {c && <div><p className="font-display text-2xl font-bold">{baht(c.priceSatang)}</p><Meter paid={c.paid} goal={c.goal} /><p><b>ชำระแล้ว {c.paid} จาก {c.goal} ชิ้น</b> · ปิดจอง {thaiDate(c.closesAt)}</p><p className="text-sm text-gray">ผลิตโดย <Link className="link" href={`/shops/${c.shop.id}`}>{c.shop.name}</Link> ใช้เวลาประมาณ {c.leadDays} วันหลังปิดจอง</p></div>}
           {c?.open && d.mine ? <p className="text-sm text-gray">ผลงานของคุณกำลังเปิดจอง เจ้าของผลงานจองเองไม่ได้</p> : c?.open && c.producing ? <p className="text-sm text-gray">ร้านของคุณผลิตงานนี้ จึงจองเองไม่ได้</p> : c?.open && c.staff ? <p className="text-sm text-gray">บัญชีทีมงานจองสินค้าไม่ได้ เพราะเป็นผู้ปิดแคมเปญและอนุมัติคืนเงิน</p> : c?.open ? <><Link className="btn justify-self-start" href={`/checkout/${d.slug}`}>พรีออเดอร์ {baht(c.priceSatang)}</Link><p className="text-sm text-gray">ยอดไม่ถึง {c.goal} ชิ้น ระบบคืนเงินที่จ่ายมาเต็มจำนวน</p></> : canShowInterest(d.status) && shop ? <div>{shop.verified ? <><ShopAction d={d} shop={shop} next={next} /><p className="mt-2 text-sm text-gray">{d.status !== 'PLANNING' ? 'ดีไซเนอร์จะเห็นชื่อร้านของคุณ เสนอราคาได้เมื่อผลงานถึงขั้นหาร้านผลิต' : shop.quoted ? 'รอดีไซเนอร์เลือกร้าน' : 'เสนอราคาได้จนกว่าดีไซเนอร์จะเปิดจอง'}</p></> : <p className="text-sm text-gray">ร้านของคุณต้องผ่านการยืนยันจากทีมงานก่อน จึงจะยื่นข้อเสนอผลิตได้</p>}</div> : canShowInterest(d.status) && <><InterestButton d={d} next={next} /><p className="text-sm text-gray">สนใจซื้อไม่ใช่คำสั่งซื้อ</p></>}
           <LikeButton d={d} next={next} /></div>

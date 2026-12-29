@@ -148,29 +148,31 @@ model Shop {
 }
 
 model Design {
-  id            String               @id @default(uuid()) @db.Uuid
-  slug          String               @unique
-  designerId    String               @db.Uuid
-  designer      User                 @relation(fields: [designerId], references: [id])
-  name          String
-  description   String
-  category      String
-  imageUrl      String
-  status        DesignStatus         @default(VALIDATION)
-  moderation    Moderation           @default(PENDING)
+  id             String               @id @default(uuid()) @db.Uuid
+  slug           String               @unique
+  designerId     String               @db.Uuid
+  designer       User                 @relation(fields: [designerId], references: [id])
+  name           String
+  description    String
+  category       String
+  imageUrl       String
+  status         DesignStatus         @default(VALIDATION)
+  moderation     Moderation           @default(PENDING)
   /// เพิ่มทุกครั้งที่เจ้าของแก้โพสต์
-  revision      Int                  @default(0)
+  revision       Int                  @default(0)
   /// เหตุผลที่ทีมงานซ่อนโพสต์หลังมีรายงาน ล้างเมื่อเจ้าของแก้โพสต์
-  hiddenReason  String?
-  createdAt     DateTime             @default(now())
-  likes         Like[]
-  interests     Interest[]
-  shares        Share[]
-  comments      Comment[]
-  reports       Report[]
-  quotes        Quote[]
-  campaign      Campaign?
-  shopInterests ProductionInterest[]
+  hiddenReason   String?
+  /// วันที่ดีไซเนอร์คาดว่าจะเปิดจอง ระบบไม่เปิดจองให้เอง
+  expectedOpenAt DateTime?
+  createdAt      DateTime             @default(now())
+  likes          Like[]
+  interests      Interest[]
+  shares         Share[]
+  comments       Comment[]
+  reports        Report[]
+  quotes         Quote[]
+  campaign       Campaign?
+  shopInterests  ProductionInterest[]
 
   @@index([moderation, status, createdAt])
   @@index([designerId])

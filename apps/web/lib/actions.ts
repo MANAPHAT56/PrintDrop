@@ -74,6 +74,7 @@ export async function updateDesign(_: ActionState, d: FormData): Promise<ActionS
 }
 export async function deleteDesign(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}`, { method: 'DELETE' })); }
 export async function advanceDesign(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/advance`, { method: 'POST' })); }
+export async function setOpenDate(_: ActionState, d: FormData) { const day = str(d, 'opens'); return run(() => api(`/designs/${seg(d, 'id')}/open-date`, { method: 'PUT', body: { opensAt: day ? new Date(`${day}T00:00:00+07:00`).toISOString() : null } }), day ? 'บันทึกวันเปิดจองแล้ว' : 'ล้างวันเปิดจองแล้ว'); }
 export async function moderate(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/moderate`, { method: 'POST', body: { approve: d.get('approve') === '1', revision: Number(d.get('revision')) } })); }
 export async function quote(_: ActionState, d: FormData) { return run(() => api(`/designs/${seg(d, 'id')}/quotes`, { method: 'POST', body: { unitCostSatang: Math.round(Number(d.get('cost')) * 100), moq: Number(d.get('moq')), leadDays: Number(d.get('leadDays')), terms: str(d, 'terms') } })); }
 const shopBody = (d: FormData) => ({ ...Object.fromEntries(['description', 'material', 'facebook', 'instagram', 'line', 'website', 'phone'].map((k) => [k, str(d, k)])), leadDays: Number(d.get('leadDays')) });
