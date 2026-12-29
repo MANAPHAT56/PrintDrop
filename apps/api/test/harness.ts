@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import EmbeddedPostgres from 'embedded-postgres';
 import { AppModule } from '../src/app.module.js';
+import { CampaignsService } from '../src/campaigns/campaigns.js';
 import { PrismaService } from '../src/common/prisma.service.js';
 import { loadConfig } from '../src/config.js';
 import { seed } from '../src/seed.js';
@@ -33,5 +34,5 @@ export async function start(port: number) {
     const r = await fetch(base + path, { method, headers, body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined }), text = await r.text();
     return { status: r.status, body: text ? JSON.parse(text) : null };
   };
-  return { call, base, db: app.get(PrismaService), stop: async () => { await app.close(); await pg.stop(); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } };
+  return { call, base, db: app.get(PrismaService), campaigns: app.get(CampaignsService, { strict: false }), stop: async () => { await app.close(); await pg.stop(); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } };
 }

@@ -1,5 +1,5 @@
-import { Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { createOrderInput, type Me, orderAmount, type OrderView, refundRequestInput } from '@printdrop/shared';
+import { Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import { createOrderInput, type Me, orderAmount, type OrderView, refundRequestInput, type Shipment, shipmentInput } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
 import { PrismaService } from '../common/prisma.service.js';
@@ -9,6 +9,9 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { lockCampaign, PaymentsService } from '../payments/payments.js';
 
 const include = { payment: true, review: { select: { id: true } }, campaign: { include: { design: true } } } satisfies Prisma.OrderInclude;
+
+export const shipmentOf = (o: { carrier: string | null; trackingNumber: string | null; shippedAt: Date | null }): Shipment | null =>
+  o.carrier && o.trackingNumber && o.shippedAt ? { carrier: o.carrier, trackingNumber: o.trackingNumber, shippedAt: o.shippedAt.toISOString() } : null;
 
 @Injectable()
 export class OrdersService {
@@ -21,6 +24,7 @@ export class OrdersService {
       design: { slug: o.campaign.design.slug, name: o.campaign.design.name, imageUrl: o.campaign.design.imageUrl, status: o.campaign.design.status },
       campaign: { goal: o.campaign.goal, paid: paid.get(o.campaignId) ?? 0 },
       payment: o.payment && { id: o.payment.id, status: o.payment.status, simulated: o.payment.provider === 'mock' },
+      shipment: shipmentOf(o),
     }));
   }
   async list(user: Me) { return this.views(await this.db.order.findMany({ where: { buyerId: user.id }, include, orderBy: { createdAt: 'desc' }, take: 100 })); }
@@ -49,6 +53,16 @@ export class OrdersService {
     const { count } = await this.db.order.updateMany({ where: { id, buyerId: user.id, status: 'PAID' }, data: { status: 'REFUND_REQUESTED', refundReason: reason } });
     if (!count) throw new ConflictException('คำสั่งซื้อนี้ขอคืนเงินไม่ได้');
   }
+  /** ร้านใส่หรือแก้เลขพัสดุได้ระหว่างจัดส่ง เฉพาะงานของร้านตัวเอง */
+  async ship(id: string, input: z.infer<typeof shipmentInput>, user: Me) {
+    const o = await this.db.order.findFirst({ where: { id, campaign: { shop: { ownerId: user.id } } }, select: { campaignId: true } });
+    if (!o) throw new NotFoundException('ไม่พบคำสั่งซื้อนี้ในงานของร้านคุณ');
+    await this.db.$transaction(async (tx) => {
+      await lockCampaign(tx, o.campaignId);
+      const { count } = await tx.order.updateMany({ where: { id, status: 'PAID', campaign: { design: { status: 'SHIPPING' } } }, data: { ...input, shippedAt: new Date() } });
+      if (!count) throw new ConflictException('ใส่เลขพัสดุได้เฉพาะคำสั่งซื้อที่ชำระแล้วและงานอยู่ในขั้นจัดส่ง');
+    });
+  }
   refundRequests() { return this.db.order.findMany({ where: { status: 'REFUND_REQUESTED' }, select: { id: true, number: true, amountSatang: true, refundReason: true, buyer: { select: { name: true } } }, orderBy: { createdAt: 'asc' } }); }
 }
 
@@ -60,5 +74,6 @@ export class OrdersController {
   @Get(':id') @Auth() get(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.orders.get(id, user); }
   @Post() @Auth() create(@Body(new ZodPipe(createOrderInput)) b: z.infer<typeof createOrderInput>, @User() user: Me) { return this.orders.create(b, user); }
   @Post(':id/refund-request') @HttpCode(204) @Auth() requestRefund(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(refundRequestInput)) b: z.infer<typeof refundRequestInput>, @User() user: Me) { return this.orders.requestRefund(id, b.reason, user); }
+  @Put(':id/shipment') @HttpCode(204) @Auth('SHOP') ship(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(shipmentInput)) b: z.infer<typeof shipmentInput>, @User() user: Me) { return this.orders.ship(id, b, user); }
   @Post(':id/refund') @HttpCode(204) @Auth('ADMIN') refund(@Param('id', ParseUUIDPipe) id: string) { return this.payments.refund(id); }
 }

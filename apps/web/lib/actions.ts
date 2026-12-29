@@ -77,4 +77,5 @@ export async function openCampaign(_: ActionState, d: FormData): Promise<ActionS
 }
 export async function closeCampaign(_: ActionState, d: FormData) { return run(() => api(`/campaigns/${seg(d, 'id')}/close`, { method: 'POST' })); }
 export async function advanceCampaign(_: ActionState, d: FormData) { return run(() => api(`/campaigns/${seg(d, 'id')}/advance`, { method: 'POST' })); }
+export async function ship(_: ActionState, d: FormData) { return run(() => api(`/orders/${seg(d, 'id')}/shipment`, { method: 'PUT', body: { carrier: str(d, 'carrier'), trackingNumber: str(d, 'trackingNumber') } }), 'บันทึกแล้ว'); }
 export async function approveRefund(_: ActionState, d: FormData) { return run(() => api(`/orders/${seg(d, 'id')}/refund`, { method: 'POST' })); }

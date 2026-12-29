@@ -1,16 +1,41 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { COUNTED_ORDER_STATUSES, type Me, openCampaignInput, SHOP_NEXT } from '@printdrop/shared';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, Logger, NotFoundException, type OnApplicationBootstrap, type OnModuleDestroy, Param, ParseUUIDPipe, Post, Query, ServiceUnavailableException } from '@nestjs/common';
+import { COUNTED_ORDER_STATUSES, type Me, openCampaignInput, pageQuery, SHOP_NEXT, type ShipmentList } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
 import { PrismaService } from '../common/prisma.service.js';
 import { ZodPipe } from '../common/zod.pipe.js';
+import { shipmentOf } from '../orders/orders.js';
 import { lockCampaign, PaymentsService } from '../payments/payments.js';
 
-const counted = [...COUNTED_ORDER_STATUSES];
+const counted = [...COUNTED_ORDER_STATUSES], CLOSE_EVERY_MS = 60_000, SHIPMENTS_PER_PAGE = 20;
 
 @Injectable()
-export class CampaignsService {
+export class CampaignsService implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly log = new Logger(CampaignsService.name);
+  private timer?: NodeJS.Timeout;
+  private closing = false;
   constructor(private readonly db: PrismaService, private readonly payments: PaymentsService) {}
+
+  onApplicationBootstrap() { void this.tick(); this.timer = setInterval(() => void this.tick(), CLOSE_EVERY_MS); }
+  onModuleDestroy() { clearInterval(this.timer); }
+  private async tick() {
+    if (this.closing) return;
+    this.closing = true;
+    try { await this.closeDue(); } catch (e) { this.log.error('ปิดจองอัตโนมัติไม่สำเร็จ จะลองใหม่', e); } finally { this.closing = false; }
+  }
+
+  /** ปิดแคมเปญที่ถึงวันปิด และคืนเงินที่ค้างจากรอบก่อน งานที่พลาดไม่ขวางงานอื่น */
+  async closeDue() {
+    const due = await this.db.campaign.findMany({
+      where: { OR: [{ closedAt: null, closesAt: { lte: new Date() }, design: { status: 'PREORDER' } }, { design: { status: 'REFUNDED' }, orders: { some: { status: { in: counted } } } }] },
+      select: { id: true }, orderBy: { closesAt: 'asc' },
+    });
+    for (const { id } of due) {
+      try { const { status } = await this.close(id); this.log.log(`ปิดจอง ${id}: ${status}`); }
+      // 409 คือทีมงานหรือ API อีกเครื่องปิดไปก่อนแล้ว
+      catch (e) { if (!(e instanceof ConflictException)) this.log.error(`ปิดจอง ${id} ไม่สำเร็จ จะลองใหม่`, e); }
+    }
+  }
 
   async open(input: z.infer<typeof openCampaignInput>, user: Me) {
     const closesAt = new Date(input.closesAt), quote = await this.db.quote.findUnique({ where: { id: input.quoteId }, include: { design: true } });
@@ -39,14 +64,35 @@ export class CampaignsService {
       await tx.design.update({ where: { id: c.designId }, data: { status: next } });
       return next;
     });
-    if (status === 'REFUNDED') for (const o of await this.db.order.findMany({ where: { campaignId: id, status: { in: counted } }, select: { id: true } })) await this.payments.refund(o.id);
+    if (status === 'REFUNDED') {
+      let failed = 0;
+      for (const o of await this.db.order.findMany({ where: { campaignId: id, status: { in: counted } }, select: { id: true } })) {
+        try { await this.payments.refund(o.id); }
+        // 409 คือรายการนี้ถูกคืนเงินไปแล้วระหว่างนั้น
+        catch (e) { if (!(e instanceof ConflictException)) { failed++; this.log.error(`คืนเงิน ${o.id} ไม่สำเร็จ`, e); } }
+      }
+      if (failed) throw new ServiceUnavailableException(`คืนเงินไม่สำเร็จ ${failed} รายการ ระบบจะลองใหม่`);
+    }
     return { status };
   }
 
   /** งานของร้านพร้อมจำนวนที่ต้องผลิต */
   async mine(user: Me) {
-    const rows = await this.db.campaign.findMany({ where: { shop: { ownerId: user.id } }, include: { design: { select: { slug: true, name: true, status: true } }, orders: { where: { status: { in: counted } }, select: { quantity: true } } }, orderBy: { createdAt: 'desc' } });
-    return rows.map((c) => ({ id: c.id, goal: c.goal, paid: c.orders.reduce((n, o) => n + o.quantity, 0), design: c.design }));
+    const rows = await this.db.campaign.findMany({ where: { shop: { ownerId: user.id } }, include: { design: { select: { slug: true, name: true, status: true } }, orders: { where: { status: { in: counted } }, select: { quantity: true, status: true, shippedAt: true } } }, orderBy: { createdAt: 'desc' } });
+    return rows.map((c) => ({ id: c.id, goal: c.goal, paid: c.orders.reduce((n, o) => n + o.quantity, 0), toShip: c.orders.filter((o) => o.status === 'PAID').length, shipped: c.orders.filter((o) => o.status === 'PAID' && o.shippedAt).length, design: c.design }));
+  }
+
+  /** ร้านเห็นที่อยู่หลังถึงเป้าเท่านั้น และไม่เห็นอีกเมื่อส่งมอบครบ */
+  async shipments(id: string, requested: number, user: Me): Promise<ShipmentList> {
+    const c = await this.db.campaign.findFirst({ where: { id, shop: { ownerId: user.id } }, select: { design: { select: { slug: true, name: true, status: true } } } });
+    if (!c) throw new NotFoundException('ไม่พบงานนี้ในร้านของคุณ');
+    const { status } = c.design, active = status === 'PRODUCTION' || status === 'SHIPPING';
+    if (!active && status !== 'COMPLETED') throw new ConflictException('ดูรายการจัดส่งได้หลังปิดจองและถึงเป้าแล้ว');
+    const where = { campaignId: id, status: { in: counted } };
+    const [total, shipped] = await Promise.all([this.db.order.count({ where: { campaignId: id, status: 'PAID' } }), this.db.order.count({ where: { campaignId: id, status: 'PAID', shippedAt: { not: null } } })]);
+    const pages = Math.max(1, Math.ceil((await this.db.order.count({ where })) / SHIPMENTS_PER_PAGE)), page = Math.min(requested, pages);
+    const rows = await this.db.order.findMany({ where, include: { buyer: { select: { name: true } } }, orderBy: [{ shippedAt: { sort: 'asc', nulls: 'first' } }, { number: 'asc' }], skip: (page - 1) * SHIPMENTS_PER_PAGE, take: SHIPMENTS_PER_PAGE });
+    return { design: c.design, page, pages, total, shipped, items: rows.map((o) => ({ id: o.id, number: o.number, buyer: o.buyer.name, quantity: o.quantity, payMode: o.payMode, address: active ? o.address : null, refundRequested: o.status === 'REFUND_REQUESTED', shipment: shipmentOf(o) })) };
   }
 
   async advance(id: string, user: Me) {
@@ -55,9 +101,14 @@ export class CampaignsService {
     if (c.shop.ownerId !== user.id) throw new ForbiddenException('อัปเดตได้เฉพาะงานของร้านคุณ');
     const next = SHOP_NEXT[c.design.status];
     if (!next) throw new ConflictException('งานนี้ยังไม่เริ่มผลิตหรือส่งมอบแล้ว');
-    const { count } = await this.db.design.updateMany({ where: { id: c.designId, status: c.design.status }, data: { status: next } });
-    if (!count) throw new ConflictException('สถานะเปลี่ยนไปแล้ว ลองใหม่');
-    return { status: next };
+    return this.db.$transaction(async (tx) => {
+      await lockCampaign(tx, id);
+      const missing = next === 'COMPLETED' ? await tx.order.count({ where: { campaignId: id, status: 'PAID', shippedAt: null } }) : 0;
+      if (missing) throw new ConflictException(`ยังไม่ได้ใส่เลขพัสดุอีก ${missing} คำสั่งซื้อ`);
+      const { count } = await tx.design.updateMany({ where: { id: c.designId, status: c.design.status }, data: { status: next } });
+      if (!count) throw new ConflictException('สถานะเปลี่ยนไปแล้ว ลองใหม่');
+      return { status: next };
+    });
   }
 }
 
@@ -66,6 +117,7 @@ export class CampaignsController {
   constructor(private readonly campaigns: CampaignsService) {}
   @Post() @Auth('DESIGNER') open(@Body(new ZodPipe(openCampaignInput)) b: z.infer<typeof openCampaignInput>, @User() user: Me) { return this.campaigns.open(b, user); }
   @Get('mine') @Auth('SHOP') mine(@User() user: Me) { return this.campaigns.mine(user); }
+  @Get(':id/shipments') @Auth('SHOP') shipments(@Param('id', ParseUUIDPipe) id: string, @Query(new ZodPipe(pageQuery)) q: z.infer<typeof pageQuery>, @User() user: Me) { return this.campaigns.shipments(id, q.page, user); }
   @Post(':id/close') @HttpCode(200) @Auth('ADMIN') close(@Param('id', ParseUUIDPipe) id: string) { return this.campaigns.close(id); }
   @Post(':id/advance') @HttpCode(200) @Auth('SHOP') advance(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.campaigns.advance(id, user); }
 }

@@ -66,7 +66,6 @@ export const createDesignInput = z.object({
 export const becomeDesignerInput = z.object({ bio: z.string().trim().max(300) });
 /** ไม่ส่งภาพมา = ใช้ภาพเดิม */
 export const updateDesignInput = createDesignInput.partial({ imageKey: true });
-export const myDesignsQuery = z.object({ page: z.coerce.number().int().min(1).max(1000).default(1) });
 /** revision คือฉบับที่ทีมงานเห็นตอนตรวจ กันการอนุมัติฉบับที่ถูกแก้ระหว่างนั้น */
 export const moderateInput = z.object({ approve: z.boolean(), revision: z.number().int().min(0) });
 export const commentInput = z.object({ text: text(300) });
@@ -82,6 +81,8 @@ export const createOrderInput = z.object({
   campaignId: id, quantity: z.number().int().min(1).max(10), payMode: z.enum(['FULL', 'DEPOSIT']),
   method: z.enum(['PROMPTPAY', 'CARD']), address: text(500),
 });
+export const shipmentInput = z.object({ carrier: text(50), trackingNumber: z.string().trim().regex(/^[A-Za-z0-9-]{5,40}$/, 'เลขพัสดุใช้ได้เฉพาะ A-Z, 0-9 และขีด ยาว 5-40 ตัว') });
+export const pageQuery = z.object({ page: z.coerce.number().int().min(1).max(1000).default(1) });
 export const refundRequestInput = z.object({ reason: text(300) });
 export const mockPaymentInput = z.object({ outcome: z.enum(['SUCCEEDED', 'FAILED']) });
 const score = z.number().int().min(1).max(5);
@@ -143,5 +144,12 @@ export interface OrderView {
   id: string; number: number; status: OrderStatus; quantity: number; payMode: 'FULL' | 'DEPOSIT'; amountSatang: number; refundReason: string | null; reviewed: boolean; createdAt: string;
   design: { slug: string; name: string; imageUrl: string; status: DesignStatus }; campaign: { goal: number; paid: number };
   payment: { id: string; status: string; simulated: boolean } | null;
+  shipment: Shipment | null;
+}
+export interface Shipment { carrier: string; trackingNumber: string; shippedAt: string }
+/** รายการจัดส่งที่ร้านเจ้าของงานเห็น ที่อยู่ส่งเฉพาะระหว่างผลิตและจัดส่ง */
+export interface ShipmentList {
+  design: { slug: string; name: string; status: DesignStatus }; page: number; pages: number; total: number; shipped: number;
+  items: { id: string; number: number; buyer: string; quantity: number; payMode: 'FULL' | 'DEPOSIT'; address: string | null; refundRequested: boolean; shipment: Shipment | null }[];
 }
 export interface Me { id: string; name: string; role: Role }

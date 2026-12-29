@@ -94,6 +94,7 @@ test('จ่ายไม่สำเร็จไม่นับยอด จ่�
   assert.deepEqual((await t.call(DEMO.admin, 'POST', `/campaigns/${d.campaignId}/close`)).body, { status: 'PRODUCTION' });
   assert.equal((await t.call(DEMO.printhouse, 'POST', `/campaigns/${d.campaignId}/advance`)).status, 403);
   await t.call(DEMO.layerlab, 'POST', `/campaigns/${d.campaignId}/advance`);
+  assert.equal((await t.call(DEMO.layerlab, 'PUT', `/orders/${good.id}/shipment`, { carrier: 'ไปรษณีย์ไทย', trackingNumber: 'TH12345' })).status, 204);
   assert.equal((await t.call(DEMO.layerlab, 'POST', `/campaigns/${d.campaignId}/advance`)).body.status, 'COMPLETED');
   assert.equal((await t.call(DEMO.ploy, 'POST', `/orders/${good.id}/review`, review)).status, 204);
   assert.equal((await t.call(DEMO.ploy, 'POST', `/orders/${good.id}/review`, review)).status, 409);
@@ -295,4 +296,45 @@ test('ร้านยื่นหลังเปิดจองไม่ได�
   await t.db.user.update({ where: { id: who }, data: { role: 'SHOP' } }); await t.db.shop.create({ data: { ownerId: who, name: 'ร้านใหม่', type: 'FDM', material: 'PLA', leadDays: 7 } });
   assert.equal((await t.call(who, 'PUT', `/designs/${d.id}/production-interest`)).status, 403);
   assert.equal((await detail(d.slug, who)).viewerShop.verified, false);
+});
+
+test('ปิดจองอัตโนมัติ: ปิดเฉพาะงานที่ถึงวัน ถึงเป้าผลิต ไม่ถึงเป้าคืนเงิน และเรียกซ้ำได้', async () => {
+  const [hit, miss, open] = [await openCampaign(1), await openCampaign(5), await openCampaign(1)], ids: Record<string, string> = {};
+  for (const d of [hit, miss, open]) { const o = (await order(DEMO.ploy, d.campaignId)).body; await pay(DEMO.ploy, o.paymentId); ids[d.slug] = o.id; }
+  await t.db.campaign.updateMany({ where: { id: { in: [hit.campaignId, miss.campaignId] } }, data: { closesAt: new Date(Date.now() - 1000) } });
+  await Promise.all([t.campaigns.closeDue(), t.campaigns.closeDue()]); await t.campaigns.closeDue();
+  const state = async (d: { slug: string }) => [(await detail(d.slug)).status, (await t.call(DEMO.ploy, 'GET', `/orders/${ids[d.slug]}`)).body.status];
+  assert.deepEqual([await state(hit), await state(miss), await state(open)], [['PRODUCTION', 'PAID'], ['REFUNDED', 'REFUNDED'], ['PREORDER', 'PAID']]);
+  // คืนเงินค้างจากรอบก่อน ต้องคืนต่อให้
+  await t.db.order.update({ where: { id: ids[miss.slug] }, data: { status: 'PAID', payment: { update: { status: 'SUCCEEDED' } } } });
+  await t.campaigns.closeDue();
+  assert.deepEqual(await state(miss), ['REFUNDED', 'REFUNDED']);
+});
+
+test('จัดส่ง: เฉพาะร้านเจ้าของงานเห็นที่อยู่หลังถึงเป้า และต้องใส่เลขพัสดุครบก่อนส่งมอบ', async () => {
+  const d = await openCampaign(1), a = (await order(DEMO.ploy, d.campaignId, { address: 'บ้านพลอย' })).body, b = (await order(demoId(101), d.campaignId)).body, c = (await order(demoId(102), d.campaignId)).body;
+  for (const [who, o] of [[DEMO.ploy, a], [demoId(101), b], [demoId(102), c]] as const) await pay(who, o.paymentId);
+  await order(demoId(103), d.campaignId); // ยังไม่จ่าย ต้องไม่อยู่ในรายการ
+  const list = (as: string | null = DEMO.layerlab) => t.call(as, 'GET', `/campaigns/${d.campaignId}/shipments`), advance = () => t.call(DEMO.layerlab, 'POST', `/campaigns/${d.campaignId}/advance`);
+  const ship = (id: string, as: string | null = DEMO.layerlab, trackingNumber = 'TH-00001') => t.call(as, 'PUT', `/orders/${id}/shipment`, { carrier: 'Flash Express', trackingNumber });
+  assert.equal((await list()).status, 409, 'ก่อนถึงเป้าร้านต้องไม่เห็นที่อยู่');
+  await t.call(DEMO.admin, 'POST', `/campaigns/${d.campaignId}/close`);
+  for (const [as, code] of [[null, 401], [DEMO.ploy, 403], [DEMO.mali, 403], [DEMO.printhouse, 404]] as const) { assert.equal((await list(as)).status, code); assert.equal((await ship(a.id, as)).status, code); }
+  assert.equal((await ship(a.id)).status, 409, 'ยังไม่เริ่มจัดส่งใส่เลขพัสดุไม่ได้');
+  await t.call(demoId(102), 'POST', `/orders/${c.id}/refund-request`, { reason: 'เปลี่ยนใจ' });
+  await advance();
+  const v = (await list()).body;
+  assert.deepEqual([v.total, v.shipped, v.items.length, v.items[0].address], [2, 0, 3, 'บ้านพลอย']);
+  assert.equal(v.items.find((x: { id: string }) => x.id === c.id).refundRequested, true);
+  assert.equal((await ship(c.id)).status, 409, 'รอคืนเงินต้องไม่ส่ง');
+  assert.equal((await ship(a.id, DEMO.layerlab, '<b>1</b>')).status, 400);
+  assert.equal((await ship(a.id)).status, 204);
+  const blocked = await advance(); assert.equal(blocked.status, 409); assert.match(blocked.body.message, /อีก 1 /);
+  assert.equal((await list()).body.items[0].id, b.id, 'ที่ยังไม่ส่งต้องขึ้นก่อน');
+  assert.equal((await ship(b.id)).status, 204); assert.equal((await ship(a.id, DEMO.layerlab, 'TH-00002')).status, 204, 'แก้เลขที่พิมพ์ผิดได้');
+  const seen = (await t.call(DEMO.ploy, 'GET', `/orders/${a.id}`)).body.shipment;
+  assert.deepEqual([seen.carrier, seen.trackingNumber], ['Flash Express', 'TH-00002']);
+  assert.equal((await advance()).body.status, 'COMPLETED');
+  assert.ok((await list()).body.items.every((x: { address: unknown }) => x.address === null), 'ส่งมอบแล้วต้องไม่เห็นที่อยู่');
+  assert.equal((await ship(a.id)).status, 409);
 });

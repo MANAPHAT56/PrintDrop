@@ -264,6 +264,10 @@ model Order {
   address      String
   status       OrderStatus @default(PENDING_PAYMENT)
   refundReason String?
+  carrier        String?
+  trackingNumber String?
+  /// มีค่าเมื่อร้านใส่เลขพัสดุแล้ว
+  shippedAt      DateTime?
   createdAt    DateTime    @default(now())
   campaign     Campaign    @relation(fields: [campaignId], references: [id])
   buyer        User        @relation(fields: [buyerId], references: [id])
