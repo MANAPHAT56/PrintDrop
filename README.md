@@ -44,7 +44,7 @@ docker compose -f docker-compose.dev.yml up --build --watch
 packages/shared     กฎ ค่าคงที่ และรูปแบบข้อมูลที่ web กับ api ใช้ร่วมกัน
 apps/api            NestJS หนึ่งโฟลเดอร์ต่อหนึ่งโดเมน
   prisma/           schema และ migration
-  src/seed.ts       ข้อมูลตัวอย่าง
+  src/seed.ts       ข้อมูลตัวอย่าง ถ้ามีข้อมูลเดิมจะเติมเฉพาะคำสั่งซื้อตัวอย่างของแต่ละ role หนึ่งครั้ง
   test/             test
 docker/             Dockerfile ของ dev และ prod กับตัวอย่าง .env
 apps/web            Next.js

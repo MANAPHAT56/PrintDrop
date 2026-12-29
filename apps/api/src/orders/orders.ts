@@ -1,5 +1,5 @@
-import { Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
-import { createOrderInput, type Me, orderAmount, type OrderView, refundRequestInput, type Shipment, shipmentInput } from '@printdrop/shared';
+import { Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { type AdminOrders, createOrderInput, listOrdersQuery, type Me, ORDER_STATUSES, orderAmount, type OrderView, refundRequestInput, type Shipment, shipmentInput } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
 import { PrismaService } from '../common/prisma.service.js';
@@ -10,6 +10,7 @@ import { lockCampaign, PaymentsService } from '../payments/payments.js';
 
 const include = { payment: true, review: { select: { id: true } }, campaign: { include: { design: true } } } satisfies Prisma.OrderInclude;
 
+const ADMIN_PAGE_SIZE = 20;
 export const shipmentOf = (o: { carrier: string | null; trackingNumber: string | null; shippedAt: Date | null }): Shipment | null =>
   o.carrier && o.trackingNumber && o.shippedAt ? { carrier: o.carrier, trackingNumber: o.trackingNumber, shippedAt: o.shippedAt.toISOString() } : null;
 
@@ -68,6 +69,15 @@ export class OrdersService {
       if (!count) throw new ConflictException('ใส่เลขพัสดุได้เฉพาะคำสั่งซื้อที่ชำระแล้วและงานอยู่ในขั้นจัดส่ง');
     });
   }
+  async all({ status, page: requested }: z.infer<typeof listOrdersQuery>): Promise<AdminOrders> {
+    const groups = await this.db.order.groupBy({ by: ['status'], _count: true }), count = (s: string) => groups.find((g) => g.status === s)?._count ?? 0;
+    const counts = Object.fromEntries(ORDER_STATUSES.map((s) => [s, count(s)])) as AdminOrders['counts'], total = status ? counts[status] : groups.reduce((n, g) => n + g._count, 0);
+    const pages = Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)), page = Math.min(requested, pages);
+    const rows = await this.db.order.findMany({ where: { status }, orderBy: [{ createdAt: 'desc' }, { number: 'desc' }], skip: (page - 1) * ADMIN_PAGE_SIZE, take: ADMIN_PAGE_SIZE,
+      include: { buyer: { select: { name: true } }, campaign: { select: { shop: { select: { name: true } }, design: { select: { slug: true, name: true } } } } } });
+    return { page, pages, total, counts, items: rows.map((o) => ({ id: o.id, number: o.number, status: o.status, quantity: o.quantity, payMode: o.payMode, amountSatang: o.amountSatang, createdAt: o.createdAt.toISOString(),
+      buyer: o.buyer.name, shop: o.campaign.shop.name, design: o.campaign.design, refundReason: o.refundReason, refundRejection: o.refundRejection, shipment: shipmentOf(o) })) };
+  }
   refundRequests() { return this.db.order.findMany({ where: { status: 'REFUND_REQUESTED' }, select: { id: true, number: true, amountSatang: true, refundReason: true, buyer: { select: { name: true } } }, orderBy: { createdAt: 'asc' } }); }
 }
 
@@ -75,6 +85,7 @@ export class OrdersService {
 export class OrdersController {
   constructor(private readonly orders: OrdersService, private readonly payments: PaymentsService) {}
   @Get() @Auth() list(@User() user: Me) { return this.orders.list(user); }
+  @Get('all') @Auth('ADMIN') all(@Query(new ZodPipe(listOrdersQuery)) q: z.infer<typeof listOrdersQuery>) { return this.orders.all(q); }
   @Get('refund-requests') @Auth('ADMIN') refundRequests() { return this.orders.refundRequests(); }
   @Get(':id') @Auth() get(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.orders.get(id, user); }
   @Post() @Auth() create(@Body(new ZodPipe(createOrderInput)) b: z.infer<typeof createOrderInput>, @User() user: Me) { return this.orders.create(b, user); }

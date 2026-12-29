@@ -23,4 +23,4 @@ App.actions.follow=b=>{
   $$('[data-followers]').filter(x=>x.dataset.followers===n).forEach(x=>x.textContent=d.followers);
 };
 // สนใจซื้อใช้ก่อนเปิดจองเท่านั้น
-App.canWant=w=>['แนวคิด','วัดความสนใจ','หาร้านผลิต'].includes(w.status);
+App.canWant=w=>['โพสต์ใหม่','หาร้านผลิต'].includes(w.status);

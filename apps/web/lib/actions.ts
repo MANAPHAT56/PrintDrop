@@ -39,6 +39,9 @@ export async function deleteComment(_: ActionState, d: FormData) { return run(()
 export async function report(_: ActionState, d: FormData) {
   return run(() => api('/reports', { method: 'POST', body: { reason: str(d, 'reason'), detail: str(d, 'detail') || undefined, designId: str(d, 'designId') || undefined, commentId: str(d, 'commentId') || undefined } }), 'ส่งรายงานแล้ว', localPath(str(d, 'next')));
 }
+const reported = (d: FormData) => `/reports/${d.get('kind') === 'comment' ? 'comments' : 'designs'}/${seg(d, 'id')}`;
+export async function dismissReports(_: ActionState, d: FormData) { return run(() => api(`${reported(d)}/dismiss`, { method: 'POST', body: { before: str(d, 'before') } })); }
+export async function hideReported(_: ActionState, d: FormData) { return run(() => api(`${reported(d)}/hide`, { method: 'POST', body: d.get('kind') === 'comment' ? {} : { revision: Number(d.get('revision')), reason: str(d, 'reason') } })); }
 export async function countShare(designId: string, channel: string) { try { await api(`/designs/${encodeURIComponent(designId)}/shares`, { method: 'POST', body: { channel } }); } catch (e) { if (!(e instanceof ApiError)) throw e; } }
 
 export async function createOrder(_: ActionState, d: FormData): Promise<ActionState> {

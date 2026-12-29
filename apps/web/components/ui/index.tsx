@@ -6,7 +6,8 @@ type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'none';
 const tones: Record<Tone, string> = { ok: 'bg-ok-bg text-ok', warn: 'bg-warn-bg text-warn', bad: 'bg-bad-bg text-bad', info: 'bg-info-bg text-info', none: 'bg-line text-ink' };
 export const Badge = ({ tone, children }: { tone: Tone; children: ReactNode }) => <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-sm font-semibold ${tones[tone]}`}>{children}</span>;
 const designTone: Partial<Record<DesignStatus, Tone>> = { PREORDER: 'info', PRODUCTION: 'warn', SHIPPING: 'warn', COMPLETED: 'ok', REFUNDED: 'bad', CANCELLED: 'bad' };
-export const DesignBadge = ({ status }: { status: DesignStatus }) => <Badge tone={designTone[status] ?? 'none'}>{DESIGN_STATUS_LABEL[status]}</Badge>;
+/** โพสต์ที่ยังไม่หาร้านผลิตไม่ต้องมีป้ายสถานะ */
+export const DesignBadge = ({ status }: { status: DesignStatus }) => status === 'VALIDATION' ? null : <Badge tone={designTone[status] ?? 'none'}>{DESIGN_STATUS_LABEL[status]}</Badge>;
 const orderTone: Record<OrderStatus, Tone> = { PENDING_PAYMENT: 'warn', PAYMENT_FAILED: 'bad', PAID: 'ok', REFUND_REQUESTED: 'warn', REFUNDED: 'bad' };
 export const OrderBadge = ({ status }: { status: OrderStatus }) => <Badge tone={orderTone[status]}>{ORDER_STATUS_LABEL[status]}</Badge>;
 const ranks: Record<Rank, string> = { Bronze: 'bg-[#F3E2D3] text-[#7C3F12]', Silver: 'bg-[#E2E8F0] text-[#334155]', Gold: 'bg-[#FDE68A] text-[#713F12]', Platinum: 'bg-[#334155] text-white' };

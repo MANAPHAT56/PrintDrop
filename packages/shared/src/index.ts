@@ -4,21 +4,24 @@ import { z } from 'zod';
 export const ROLES = ['BUYER', 'DESIGNER', 'SHOP', 'ADMIN'] as const;
 export type Role = (typeof ROLES)[number];
 
-export const DESIGN_STATUSES = ['CONCEPT', 'VALIDATION', 'PLANNING', 'PREORDER', 'PRODUCTION', 'SHIPPING', 'COMPLETED', 'REFUNDED', 'CANCELLED'] as const;
+export const DESIGN_STATUSES = ['VALIDATION', 'PLANNING', 'PREORDER', 'PRODUCTION', 'SHIPPING', 'COMPLETED', 'REFUNDED', 'CANCELLED'] as const;
 export type DesignStatus = (typeof DESIGN_STATUSES)[number];
 export const DESIGN_STATUS_LABEL: Record<DesignStatus, string> = {
-  CONCEPT: 'แนวคิด', VALIDATION: 'วัดความสนใจ', PLANNING: 'หาร้านผลิต', PREORDER: 'เปิดจอง', PRODUCTION: 'กำลังผลิต',
+  VALIDATION: 'โพสต์ใหม่', PLANNING: 'หาร้านผลิต', PREORDER: 'เปิดจอง', PRODUCTION: 'กำลังผลิต',
   SHIPPING: 'จัดส่ง', COMPLETED: 'ส่งสำเร็จ', REFUNDED: 'คืนเงิน', CANCELLED: 'ยกเลิก',
 };
 /** สนใจซื้อใช้ก่อนเปิดจองเท่านั้น */
-export const canShowInterest = (s: DesignStatus) => s === 'CONCEPT' || s === 'VALIDATION' || s === 'PLANNING';
-/** ร้านกดสนใจผลิตได้ในสองขั้นนี้ ขั้นหาร้านผลิตให้ยื่นใบเสนอราคาแทน */
-export const canShowProductionInterest = (s: DesignStatus) => s === 'CONCEPT' || s === 'VALIDATION';
+export const canShowInterest = (s: DesignStatus) => s === 'VALIDATION' || s === 'PLANNING';
+/** ร้านกดสนใจผลิตได้ก่อนถึงขั้นหาร้านผลิต จากนั้นให้ยื่นใบเสนอราคาแทน */
+export const canShowProductionInterest = (s: DesignStatus) => s === 'VALIDATION';
 /** แก้ไขและลบโพสต์ได้ก่อนเปิดจองเท่านั้น หลังจากนั้นมีผู้ซื้อและร้านเกี่ยวข้องแล้ว */
-export const EDITABLE_STATUSES = ['CONCEPT', 'VALIDATION', 'PLANNING'] as const satisfies readonly DesignStatus[];
+export const EDITABLE_STATUSES = ['VALIDATION', 'PLANNING'] as const satisfies readonly DesignStatus[];
 export const isBeforePreorder = (s: DesignStatus) => (EDITABLE_STATUSES as readonly DesignStatus[]).includes(s);
+/** ซ่อนโพสต์ได้เมื่อไม่มีการจองหรือการผลิตค้างอยู่ */
+export const HIDEABLE_STATUSES = [...EDITABLE_STATUSES, 'COMPLETED', 'REFUNDED', 'CANCELLED'] as const satisfies readonly DesignStatus[];
+export const canHide = (s: DesignStatus) => (HIDEABLE_STATUSES as readonly DesignStatus[]).includes(s);
 /** ขั้นที่ดีไซเนอร์เลื่อนเองได้ */
-export const DESIGNER_NEXT: Partial<Record<DesignStatus, DesignStatus>> = { CONCEPT: 'VALIDATION', VALIDATION: 'PLANNING' };
+export const DESIGNER_NEXT: Partial<Record<DesignStatus, DesignStatus>> = { VALIDATION: 'PLANNING' };
 /** ขั้นที่ร้านผลิตเลื่อนได้ */
 export const SHOP_NEXT: Partial<Record<DesignStatus, DesignStatus>> = { PRODUCTION: 'SHIPPING', SHIPPING: 'COMPLETED' };
 
@@ -73,6 +76,9 @@ export const commentInput = z.object({ text: text(300) });
 export const shareInput = z.object({ channel: z.enum(SHARE_CHANNELS) });
 export const reportInput = z.object({ reason: z.enum(['SPAM', 'COPYRIGHT', 'IMPERSONATION']), detail: z.string().trim().max(300).optional(), designId: id.optional(), commentId: id.optional() })
   .refine((v) => !!v.designId !== !!v.commentId, 'ต้องระบุโพสต์หรือความคิดเห็นอย่างใดอย่างหนึ่ง');
+/** before คือเวลาของรายงานล่าสุดที่ทีมงานเห็น รายงานที่เข้ามาหลังจากนั้นต้องยังรอตรวจ */
+export const dismissReportsInput = z.object({ before: z.iso.datetime() });
+export const hideDesignInput = z.object({ revision: z.number().int().min(0), reason: text(300) });
 export const quoteInput = z.object({ unitCostSatang: z.number().int().positive().max(100_000_000), moq: z.number().int().positive().max(100_000), leadDays: z.number().int().positive().max(365), terms: text(500) });
 export const openCampaignInput = z.object({
   quoteId: id, priceSatang: z.number().int().positive().max(100_000_000), goal: z.number().int().positive().max(100_000),
@@ -84,6 +90,7 @@ export const createOrderInput = z.object({
 });
 export const shipmentInput = z.object({ carrier: text(50), trackingNumber: z.string().trim().regex(/^[A-Za-z0-9-]{5,40}$/, 'เลขพัสดุใช้ได้เฉพาะ A-Z, 0-9 และขีด ยาว 5-40 ตัว') });
 export const pageQuery = z.object({ page: z.coerce.number().int().min(1).max(1000).default(1) });
+export const listOrdersQuery = pageQuery.extend({ status: z.enum(ORDER_STATUSES).optional() });
 export const refundRequestInput = z.object({ reason: text(300) });
 export const mockPaymentInput = z.object({ outcome: z.enum(['SUCCEEDED', 'FAILED']) });
 const score = z.number().int().min(1).max(5);
@@ -132,6 +139,17 @@ export const moderateShopInput = z.discriminatedUnion('approve', [
 // รูปแบบข้อมูลที่ API ส่งให้หน้าเว็บ
 export interface ShopSummary { id: string; name: string; type: string; material: string; leadDays: number; average: number; reviews: number; jobs: number; rankScore: number }
 export type ShopProfile = z.output<typeof shopProfileInput>;
+/** รายการคำสั่งซื้อที่ทีมงานเห็น ไม่มีที่อยู่ผู้ซื้อ */
+export interface AdminOrders {
+  items: { id: string; number: number; status: OrderStatus; quantity: number; payMode: 'FULL' | 'DEPOSIT'; amountSatang: number; createdAt: string; buyer: string; shop: string; design: { slug: string; name: string }; refundReason: string | null; refundRejection: string | null; shipment: Shipment | null }[];
+  page: number; pages: number; total: number; counts: Record<OrderStatus, number>;
+}
+export interface ReportedItem {
+  id: string; latestAt: string; design: { slug: string; name: string; status: DesignStatus; moderation: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REMOVED'; imageUrl: string; description: string; revision: number; designer: string };
+  /** null คือรายงานโพสต์ */
+  comment: { text: string; author: string; deleted: boolean } | null;
+  reports: { id: string; reason: keyof typeof REPORT_REASONS; detail: string | null; reporter: string; createdAt: string }[];
+}
 export interface ShopApplication extends ShopProfile { id: string; name: string; type: string; rejection: string | null; revision: number; submittedAt: string }
 export interface ShopDetail extends ShopSummary, Omit<ShopProfile, 'material' | 'leadDays'> { reviewList: { id: string; score: number; text: string; author: string; design: string }[] }
 export interface CampaignView { id: string; priceSatang: number; goal: number; paid: number; closesAt: string; open: boolean; shop: { id: string; name: string }; leadDays: number;

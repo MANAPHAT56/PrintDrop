@@ -10,6 +10,7 @@ import { FilesController, ImageStorage } from './files/files.js';
 import { OrdersController, OrdersService } from './orders/orders.js';
 import { PaymentsController, PaymentsService } from './payments/payments.js';
 import { DisabledPaymentProvider, MockPaymentProvider, PAYMENT_PROVIDER } from './payments/provider.js';
+import { ReportsController, ReportsService } from './reports/reports.js';
 import { ReviewsController, ReviewsService } from './reviews/reviews.js';
 import { ShopsController, ShopsService } from './shops/shops.js';
 
@@ -37,8 +38,10 @@ export class CampaignsModule {}
 export class OrdersModule {}
 @Module({ controllers: [ReviewsController], providers: [ReviewsService] })
 export class ReviewsModule {}
+@Module({ controllers: [ReportsController], providers: [ReportsService] })
+export class ReportsModule {}
 
 @Module({})
 export class AppModule {
-  static with(config: Config): DynamicModule { return { module: AppModule, imports: [CoreModule.with(config), AuthModule, FilesModule, DesignsModule, ShopsModule, PaymentsModule, CampaignsModule, OrdersModule, ReviewsModule] }; }
+  static with(config: Config): DynamicModule { return { module: AppModule, imports: [CoreModule.with(config), AuthModule, FilesModule, DesignsModule, ShopsModule, PaymentsModule, CampaignsModule, OrdersModule, ReviewsModule, ReportsModule] }; }
 }

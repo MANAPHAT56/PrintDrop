@@ -25,7 +25,6 @@ enum Moderation {
 }
 
 enum DesignStatus {
-  CONCEPT
   VALIDATION
   PLANNING
   PREORDER
@@ -61,6 +60,12 @@ enum PaymentStatus {
   REFUNDED
 }
 
+enum ReportOutcome {
+  /// ตรวจแล้วไม่พบปัญหา
+  DISMISSED
+  HIDDEN
+}
+
 enum ReportReason {
   SPAM
   COPYRIGHT
@@ -81,7 +86,8 @@ model User {
   followers Follow[]   @relation("designer")
   following Follow[]   @relation("follower")
   comments  Comment[]
-  reports   Report[]
+  reports   Report[]   @relation("reporter")
+  resolved  Report[]   @relation("resolver")
   orders    Order[]
 }
 
@@ -120,10 +126,12 @@ model Design {
   description   String
   category      String
   imageUrl      String
-  status        DesignStatus         @default(CONCEPT)
+  status        DesignStatus         @default(VALIDATION)
   moderation    Moderation           @default(PENDING)
   /// เพิ่มทุกครั้งที่เจ้าของแก้โพสต์
   revision      Int                  @default(0)
+  /// เหตุผลที่ทีมงานซ่อนโพสต์หลังมีรายงาน ล้างเมื่อเจ้าของแก้โพสต์
+  hiddenReason  String?
   createdAt     DateTime             @default(now())
   likes         Like[]
   interests     Interest[]
@@ -209,19 +217,24 @@ model Comment {
 }
 
 model Report {
-  id         String       @id @default(uuid()) @db.Uuid
-  reporterId String       @db.Uuid
-  designId   String?      @db.Uuid
-  commentId  String?      @db.Uuid
-  reason     ReportReason
-  detail     String?
-  createdAt  DateTime     @default(now())
-  reporter   User         @relation(fields: [reporterId], references: [id])
-  design     Design?      @relation(fields: [designId], references: [id])
-  comment    Comment?     @relation(fields: [commentId], references: [id])
+  id           String         @id @default(uuid()) @db.Uuid
+  reporterId   String         @db.Uuid
+  designId     String?        @db.Uuid
+  commentId    String?        @db.Uuid
+  reason       ReportReason
+  detail       String?
+  createdAt    DateTime       @default(now())
+  outcome      ReportOutcome?
+  resolvedAt   DateTime?
+  resolvedById String?        @db.Uuid
+  reporter     User           @relation("reporter", fields: [reporterId], references: [id])
+  resolvedBy   User?          @relation("resolver", fields: [resolvedById], references: [id])
+  design       Design?        @relation(fields: [designId], references: [id])
+  comment      Comment?       @relation(fields: [commentId], references: [id])
 
   @@unique([reporterId, designId])
   @@unique([reporterId, commentId])
+  @@index([resolvedAt, createdAt])
 }
 
 model Quote {
@@ -260,27 +273,27 @@ model Campaign {
 }
 
 model Order {
-  id           String      @id @default(uuid()) @db.Uuid
-  number       Int         @unique @default(autoincrement())
-  campaignId   String      @db.Uuid
-  buyerId      String      @db.Uuid
-  quantity     Int
-  payMode      PayMode
-  amountSatang Int
-  address      String
-  status       OrderStatus @default(PENDING_PAYMENT)
-  refundReason String?
+  id              String      @id @default(uuid()) @db.Uuid
+  number          Int         @unique @default(autoincrement())
+  campaignId      String      @db.Uuid
+  buyerId         String      @db.Uuid
+  quantity        Int
+  payMode         PayMode
+  amountSatang    Int
+  address         String
+  status          OrderStatus @default(PENDING_PAYMENT)
+  refundReason    String?
   /// เหตุผลที่ทีมงานไม่อนุมัติคำขอล่าสุด
   refundRejection String?
-  carrier        String?
-  trackingNumber String?
+  carrier         String?
+  trackingNumber  String?
   /// มีค่าเมื่อร้านใส่เลขพัสดุแล้ว
-  shippedAt      DateTime?
-  createdAt    DateTime    @default(now())
-  campaign     Campaign    @relation(fields: [campaignId], references: [id])
-  buyer        User        @relation(fields: [buyerId], references: [id])
-  payment      Payment?
-  review       Review?
+  shippedAt       DateTime?
+  createdAt       DateTime    @default(now())
+  campaign        Campaign    @relation(fields: [campaignId], references: [id])
+  buyer           User        @relation(fields: [buyerId], references: [id])
+  payment         Payment?
+  review          Review?
 
   @@index([campaignId, status])
   @@index([buyerId, createdAt])

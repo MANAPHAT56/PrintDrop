@@ -63,7 +63,7 @@ auth, designs, shops, campaigns, orders, payments, reviews, files
 
 ## ร้านสนใจผลิต
 - เก็บใน `ProductionInterest` แยกจาก `Interest` และไม่ใช่ใบเสนอราคา บัญชีร้านกดสนใจซื้อไม่ได้
-- `PUT`/`DELETE /designs/:id/production-interest` เฉพาะร้านที่ยืนยันแล้ว กดได้ในขั้น CONCEPT และ VALIDATION ส่วน PLANNING ใช้ `POST /designs/:id/quotes`
+- `PUT`/`DELETE /designs/:id/production-interest` เฉพาะร้านที่ยืนยันแล้ว กดได้ในขั้น VALIDATION (ขั้นแรกของทุกโพสต์) ส่วน PLANNING ใช้ `POST /designs/:id/quotes`
 - รายชื่อร้านส่งใน `GET /designs/mine` เท่านั้น ข้อมูลสาธารณะมีแค่ `viewerShop` ซึ่งเป็นสถานะของร้านที่เปิดดูเอง
 
 ## แก้ไขและลบโพสต์
@@ -71,6 +71,15 @@ auth, designs, shops, campaigns, orders, payments, reviews, files
 - แก้แล้ว `moderation` กลับเป็น PENDING และ `revision` เพิ่ม ทีมงานต้องส่ง `revision` ที่เห็นตอนตรวจ
 - ลบคือเปลี่ยน `moderation` เป็น REMOVED ข้อมูลและไฟล์ภาพยังอยู่เป็นหลักฐาน
 - `GET /designs/mine?page=` หน้าละ 5 รายการ
+
+## รายการคำสั่งซื้อของทีมงาน
+- `GET /orders/all?status=&page=` เฉพาะทีมงาน หน้าละ 20 รายการ ไม่ส่งที่อยู่ผู้ซื้อ หน้าเว็บคือ `/studio/orders`
+
+## รายงาน
+- `POST /reports` ทุกบัญชี รายงานซ้ำรายการเดิมไม่ได้ ส่วน `GET /reports` เฉพาะทีมงาน รวมตามโพสต์หรือความคิดเห็น
+- `POST /reports/{designs,comments}/:id/dismiss` ต้องส่ง `before` (เวลารายงานล่าสุดที่เห็น) รายงานที่มาทีหลังยังรอตรวจ
+- `POST /reports/designs/:id/hide` ใช้ได้เฉพาะสถานะใน `HIDEABLE_STATUSES` เปลี่ยน `moderation` เป็น REJECTED และเก็บ `hiddenReason` ซึ่งล้างเมื่อเจ้าของแก้โพสต์
+- `POST /reports/comments/:id/hide` ตั้ง `deletedAt` ผลและผู้ตรวจเก็บใน `Report`
 
 ## สมัครเปิดร้าน
 - `GET`/`PUT /shops/application` เฉพาะผู้ซื้อ เก็บในตาราง `Shop` ที่ `verified = false` ส่งใหม่แล้ว `revision` เพิ่มและล้าง `rejection`

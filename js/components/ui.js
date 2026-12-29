@@ -1,7 +1,7 @@
 const ui=App.ui;
 // สีตามความหมายของสถานะ (ดู DESIGN.md)
 ui.tone=t=>/ไม่สำเร็จ|คืนเงิน|ยกเลิก/.test(t)?'bad':/^(สำเร็จ|เสร็จ|ยืนยันแล้ว|เซ็นแล้ว|ชำระแล้ว|ส่งสำเร็จ|ปกติ)/.test(t)?'ok':/^(รอ|กำลังผลิต|จัดส่ง$)/.test(t)?'warn':/^(กำลัง|เปิดจอง|เปิด$|ทำงาน)/.test(t)?'info':'';
-ui.status=t=>`<span class="st ${ui.tone(t)}">${t}</span>`;
+ui.status=t=>t==='โพสต์ใหม่'?'':`<span class="st ${ui.tone(t)}">${t}</span>`;
 ui.rank=r=>`<span class="rank ${r}">◆ ${r}</span>`;
 ui.panel=(title,body)=>`<section class="panel"><h2>${title}</h2>${body}</section>`;
 ui.stats=items=>`<div class="grid">${items.map(([k,v])=>`<div class="card"><p class="muted">${k}</p><h2>${v}</h2></div>`).join('')}</div>`;

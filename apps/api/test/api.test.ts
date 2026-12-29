@@ -19,7 +19,7 @@ async function openCampaign(goal: number) {
   const d = (await t.call(DEMO.mali, 'POST', '/designs', { name: 'กบทดสอบ', description: 'PLA', category: 'ฟิกเกอร์', imageKey, ownsRights: true })).body;
   assert.equal((await t.call(null, 'GET', `/designs/${d.slug}`)).status, 404, 'ก่อนอนุมัติคนทั่วไปต้องไม่เห็น');
   assert.equal((await t.call(DEMO.admin, 'POST', `/designs/${d.id}/moderate`, { approve: true, revision: 0 })).status, 204);
-  await t.call(DEMO.mali, 'POST', `/designs/${d.id}/advance`); await t.call(DEMO.mali, 'POST', `/designs/${d.id}/advance`);
+  await t.call(DEMO.mali, 'POST', `/designs/${d.id}/advance`);
   assert.equal((await t.call(DEMO.mali, 'POST', `/designs/${d.id}/advance`)).status, 409);
   const q = (await t.call(DEMO.layerlab, 'POST', `/designs/${d.id}/quotes`, { unitCostSatang: 42000, moq: 1, leadDays: 30, terms: 'x' })).body;
   const input = { quoteId: q.id, priceSatang: 89001, goal, closesAt: new Date(Date.now() + 86400000).toISOString(), sampleConfirmed: true };
@@ -279,7 +279,7 @@ test('ร้านสนใจผลิต: แยกจากสนใจซื
   assert.equal((await press(DEMO.layerlab, 'DELETE')).status, 204);
   assert.deepEqual((await mine()).interestedShops.map((s: { name: string }) => s.name), ['PrintHouse']);
 
-  await t.call(DEMO.fah, 'POST', `${url}/advance`); await t.call(DEMO.fah, 'POST', `${url}/advance`);
+  await t.call(DEMO.fah, 'POST', `${url}/advance`);
   assert.equal((await press(DEMO.layerlab)).status, 409, 'ขั้นหาร้านผลิตต้องเสนอราคา');
   assert.equal((await t.call(DEMO.printhouse, 'POST', `${url}/quotes`, { unitCostSatang: 100, moq: 1, leadDays: 5, terms: 'x' })).status, 201);
   assert.equal((await mine()).interestedShops[0].quoted, true);
@@ -381,4 +381,65 @@ test('สมัครเปิดร้าน: เป็นผู้ซื้อ
   await t.db.shop.update({ where: { id: second }, data: { rejection: null } });
   assert.equal((await t.call(DEMO.admin, 'POST', `/shops/${second}/moderate`, { approve: true, revision: 0 })).status, 409);
   assert.equal((await t.db.shop.findUniqueOrThrow({ where: { id: second } })).verified, false, 'ต้องย้อนกลับทั้งรายการ');
+});
+
+test('รายงาน: เฉพาะทีมงานเห็น รวมตามโพสต์ ปิดเรื่องไม่กระทบรายงานใหม่ และซ่อนพร้อมเหตุผลได้', async () => {
+  const [a, b, x] = [demoId(145), demoId(146), demoId(147)], admin = DEMO.admin;
+  const add = async (name: string, status: 'VALIDATION' | 'PREORDER') => t.db.design.create({ data: { slug: name, name, designerId: DEMO.mali, description: 'x', category: 'ฟิกเกอร์', imageUrl: '/x.png', status, moderation: 'APPROVED' } });
+  const d = await add('report-me', 'VALIDATION'), busy = await add('report-busy', 'PREORDER');
+  const send = async (as: string, target: object) => assert.equal((await t.call(as, 'POST', '/reports', { reason: 'COPYRIGHT', detail: 'ก๊อปมา', ...target })).status, 204);
+  const item = async (id: string) => (await t.call(admin, 'GET', '/reports')).body.find((r: { id: string }) => r.id === id);
+  const act = async (path: string, body: object = {}, as: string | null = admin) => (await t.call(as, 'POST', `/reports/${path}`, body)).status;
+  await send(a, { designId: d.id }); await send(b, { designId: d.id });
+  for (const [as, code] of [[null, 401], [a, 403], [DEMO.mali, 403], [DEMO.layerlab, 403]] as const) {
+    assert.equal((await t.call(as, 'GET', '/reports')).status, code);
+    assert.equal(await act(`designs/${d.id}/hide`, { revision: 0, reason: 'x' }, as), code); assert.equal(await act(`designs/${d.id}/dismiss`, { before: new Date().toISOString() }, as), code);
+  }
+  const seen = await item(d.id);
+  assert.equal(seen.reports.length, 2); assert.equal(seen.comment, null); assert.equal(seen.reports[0].detail, 'ก๊อปมา');
+  // รายงานที่เข้ามาหลังทีมงานเปิดหน้าต้องยังรอตรวจ
+  await new Promise((r) => setTimeout(r, 5)); await send(x, { designId: d.id });
+  assert.equal(await act(`designs/${d.id}/dismiss`, { before: seen.latestAt }), 204);
+  assert.equal(await act(`designs/${d.id}/dismiss`, { before: seen.latestAt }), 409);
+  assert.deepEqual((await item(d.id)).reports.length, 1); assert.equal((await t.call(null, 'GET', '/designs/report-me')).status, 200);
+
+  assert.equal(await act(`designs/${d.id}/hide`, { revision: 0 }), 400, 'ต้องบอกเหตุผล');
+  assert.equal(await act(`designs/${d.id}/hide`, { revision: 7, reason: 'x' }), 409); assert.ok(await item(d.id), 'ซ่อนไม่สำเร็จ รายงานต้องยังรอตรวจ');
+  assert.equal(await act(`designs/${d.id}/hide`, { revision: 0, reason: 'ละเมิดลิขสิทธิ์' }), 204);
+  assert.equal(await item(d.id), undefined); assert.equal((await t.call(null, 'GET', '/designs/report-me')).status, 404);
+  const own = async () => (await t.call(DEMO.mali, 'GET', '/designs/mine')).body.items.find((m: { id: string }) => m.id === d.id);
+  assert.equal((await own()).hiddenReason, 'ละเมิดลิขสิทธิ์');
+  assert.equal((await t.db.report.findFirstOrThrow({ where: { reporterId: x, designId: d.id } })).resolvedById, admin);
+  assert.equal((await t.call(DEMO.mali, 'PUT', `/designs/${d.id}`, { name: 'แก้แล้ว', description: 'x', category: 'ฟิกเกอร์', ownsRights: true })).status, 204);
+  assert.deepEqual([(await own()).moderation, (await own()).hiddenReason], ['PENDING', null]);
+
+  await send(a, { designId: busy.id });
+  assert.equal(await act(`designs/${busy.id}/hide`, { revision: 0, reason: 'x' }), 409, 'เปิดจองอยู่ซ่อนไม่ได้'); assert.ok(await item(busy.id));
+
+  const c = await t.db.comment.create({ data: { designId: busy.id, authorId: b, text: 'สแปม' } });
+  await send(a, { commentId: c.id }); assert.equal((await item(c.id)).comment.text, 'สแปม');
+  assert.equal(await act(`comments/${c.id}/hide`, {}, a), 403); assert.equal(await act(`comments/${c.id}/hide`), 204); assert.equal(await act(`comments/${c.id}/hide`), 409);
+  assert.equal((await detail('report-busy')).commentList.length, 0);
+  await t.db.design.update({ where: { id: busy.id }, data: { moderation: 'REMOVED' } });
+});
+
+test('รายการคำสั่งซื้อของทีมงาน: เฉพาะทีมงาน กรองและแบ่งหน้าได้ ไม่มีที่อยู่ และมีตัวอย่างครบทุกสถานะ', async () => {
+  for (const [as, code] of [[null, 401], [DEMO.ploy, 403], [DEMO.mali, 403], [DEMO.layerlab, 403]] as const) assert.equal((await t.call(as, 'GET', '/orders/all')).status, code);
+  const get = async (q = '') => (await t.call(DEMO.admin, 'GET', `/orders/all${q}`)).body, first = await get();
+  assert.equal(first.total, await t.db.order.count()); assert.equal(first.items.length, 20); assert.ok(!('address' in first.items[0]));
+  const ids = new Set<string>(); for (let p = 1; p <= first.pages; p++) for (const o of (await get(`?page=${p}`)).items) ids.add(o.id);
+  assert.equal(ids.size, first.total, 'แบ่งหน้าแล้วต้องไม่ซ้ำและไม่ขาด'); assert.equal((await get('?page=999')).page, first.pages);
+  for (const [status, n] of Object.entries(first.counts)) {
+    assert.ok(Number(n) > 0, `ต้องมีตัวอย่างสถานะ ${status}`);
+    const r = await get(`?status=${status}`); assert.equal(r.total, n); assert.ok(r.items.every((o: { status: string }) => o.status === status));
+  }
+  assert.equal((await t.call(DEMO.admin, 'GET', '/orders/all?status=X')).status, 400);
+});
+
+test('คำสั่งซื้อตัวอย่าง: ดีไซเนอร์และร้านมีของที่ซื้อเอง โดยไม่ผิดกฎห้ามซื้องานตัวเอง', async () => {
+  for (const id of [DEMO.ploy, DEMO.mali, DEMO.ton, DEMO.nim, DEMO.layerlab, DEMO.printhouse]) assert.ok((await t.call(id, 'GET', '/orders')).body.length, id);
+  const orders = await t.db.order.findMany({ where: { payment: { providerRef: { startsWith: 'mock_seed_' } } }, select: { buyerId: true, trackingNumber: true, campaign: { select: { shop: { select: { ownerId: true } }, design: { select: { designerId: true, slug: true } } } } } });
+  assert.ok(orders.every((o) => o.buyerId !== o.campaign.design.designerId && o.buyerId !== o.campaign.shop.ownerId));
+  const lamp = orders.filter((o) => o.campaign.design.slug === 'pumpkin-lamp');
+  assert.deepEqual([lamp.length, lamp.filter((o) => o.trackingNumber).length], [12, 7]);
 });

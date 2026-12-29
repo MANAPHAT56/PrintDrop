@@ -4,7 +4,7 @@ App.initStudio=()=>{
   const mine=()=>data.works.filter(w=>w.by===me.designer);
   const button=(action,w,text)=>`<button data-action="${action}" data-id="${w.id}">${text}</button>`;
   const empty=t=>`<p class="muted">${t}</p>`;
-  const nextIdea={'แนวคิด':'วัดความสนใจ','วัดความสนใจ':'หาร้านผลิต'},nextMake={'กำลังผลิต':'จัดส่ง','จัดส่ง':'ส่งสำเร็จ'};
+  const nextIdea={'โพสต์ใหม่':'หาร้านผลิต'},nextMake={'กำลังผลิต':'จัดส่ง','จัดส่ง':'ส่งสำเร็จ'};
   const move=(map,done)=>b=>{const w=App.work(b.dataset.id);w.status=map[w.status];done?.(w);App.refresh();ui.toast(`${w.name}: ${w.status}`)};
   App.live.myDesigns=()=>ui.table([['ผลงาน','สถานะ','ขั้นต่อไป'],...mine().map(w=>[w.pending?ui.esc(w.name):`<a href="#product/${w.id}"><u>${ui.esc(w.name)}</u></a>`,w.pending?'รอตรวจ':w.status,w.pending?'ทีมงานกำลังตรวจ':nextIdea[w.status]?button('nextIdea',w,`ไปขั้น${nextIdea[w.status]}`):w.status==='หาร้านผลิต'?'<a href="#designer-4"><u>ตั้งแคมเปญ</u></a>':'-'])]);
   App.actions.nextIdea=move(nextIdea);
@@ -12,7 +12,7 @@ App.initStudio=()=>{
   App.submits.createDesign=d=>{
     const file=d.get('image'),name=d.get('name').trim();
     if(!name||!/^image\/(png|jpeg|webp)$/.test(file.type))return ui.toast('ใส่ชื่อผลงาน และใช้ภาพ PNG, JPG หรือ WebP');
-    data.works.push({id:'post-'+data.works.length,img:URL.createObjectURL(file),name,by:me.designer,status:'แนวคิด',cat:d.get('cat'),detail:d.get('detail'),like:0,want:0,shares:0,hot:0,date:data.works.length,pending:true});
+    data.works.push({id:'post-'+data.works.length,img:URL.createObjectURL(file),name,by:me.designer,status:'โพสต์ใหม่',cat:d.get('cat'),detail:d.get('detail'),like:0,want:0,shares:0,hot:0,date:data.works.length,pending:true});
     location.hash='designer-1';ui.toast('ส่งผลงานให้ทีมงานตรวจแล้ว');
   };
   App.live.moderation=()=>{const list=data.works.filter(w=>w.pending);return list.length?ui.table([['ผลงาน','ดีไซเนอร์','สถานะ','การจัดการ'],...list.map(w=>[ui.esc(w.name),w.by,'รอตรวจ',button('approveDesign',w,'อนุมัติขึ้นฟีด')])]):empty('ไม่มีผลงานรอตรวจ')};

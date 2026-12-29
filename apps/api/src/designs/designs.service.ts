@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { canShowInterest, COUNTED_ORDER_STATUSES, DESIGNER_NEXT, EDITABLE_STATUSES, isBeforePreorder, type createDesignInput, type DesignCard, type DesignDetail, type listDesignsQuery, type Me, type moderateInput, rankOf, type reportInput, type updateDesignInput } from '@printdrop/shared';
+import { canShowInterest, COUNTED_ORDER_STATUSES, DESIGNER_NEXT, EDITABLE_STATUSES, isBeforePreorder, type createDesignInput, type DesignCard, type DesignDetail, type listDesignsQuery, type Me, type moderateInput, rankOf, type updateDesignInput } from '@printdrop/shared';
 import type { z } from 'zod';
-import { isUniqueViolation, PrismaService } from '../common/prisma.service.js';
+import { PrismaService } from '../common/prisma.service.js';
 import { ImageStorage } from '../files/files.js';
 import { Prisma } from '../generated/prisma/client.js';
 
@@ -121,7 +121,7 @@ export class DesignsService {
     await this.own(id, user);
     const { count } = await this.db.design.updateMany({
       where: { id, designerId: user.id, moderation: { not: 'REMOVED' }, status: { in: [...EDITABLE_STATUSES] }, quotes: { none: {} } },
-      data: { name: input.name, description: input.description, category: input.category, ...(input.imageKey ? { imageUrl: `/files/images/${input.imageKey}` } : {}), moderation: 'PENDING', revision: { increment: 1 } },
+      data: { name: input.name, description: input.description, category: input.category, ...(input.imageKey ? { imageUrl: `/files/images/${input.imageKey}` } : {}), moderation: 'PENDING', hiddenReason: null, revision: { increment: 1 } },
     });
     if (!count) throw new ConflictException('แก้ไขไม่ได้หลังมีร้านเสนอราคาหรือเปิดจองแล้ว');
   }
@@ -181,11 +181,5 @@ export class DesignsService {
   async deleteComment(id: string, user: Me) {
     const { count } = await this.db.comment.updateMany({ where: { id, deletedAt: null, ...(user.role === 'ADMIN' ? {} : { authorId: user.id }) }, data: { deletedAt: new Date() } });
     if (!count) throw new NotFoundException('ไม่พบความคิดเห็นของคุณ');
-  }
-  async report(input: z.infer<typeof reportInput>, user: Me) {
-    if (input.designId) await this.visible(input.designId);
-    else if (!(await this.db.comment.count({ where: { id: input.commentId, deletedAt: null } }))) throw new NotFoundException('ไม่พบความคิดเห็นนี้');
-    try { await this.db.report.create({ data: { ...input, reporterId: user.id } }); }
-    catch (e) { if (isUniqueViolation(e)) throw new ConflictException('คุณรายงานรายการนี้แล้ว'); throw e; }
   }
 }

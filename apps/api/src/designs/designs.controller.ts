@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
-import { commentInput, createDesignInput, listDesignsQuery, type Me, moderateInput, pageQuery, reportInput, shareInput, updateDesignInput } from '@printdrop/shared';
+import { commentInput, createDesignInput, listDesignsQuery, type Me, moderateInput, pageQuery, shareInput, updateDesignInput } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
 import { ZodPipe } from '../common/zod.pipe.js';
@@ -24,7 +24,6 @@ export class DesignsController {
   @Post('designs/:id/shares') @HttpCode(204) share(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(shareInput)) b: z.infer<typeof shareInput>) { return this.designs.share(id, b.channel); }
   @Post('designs/:id/comments') @Auth() comment(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(commentInput)) b: z.infer<typeof commentInput>, @User() user: Me) { return this.designs.comment(id, b.text, user); }
   @Delete('comments/:id') @HttpCode(204) @Auth() deleteComment(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.designs.deleteComment(id, user); }
-  @Post('reports') @HttpCode(204) @Auth() report(@Body(new ZodPipe(reportInput)) b: z.infer<typeof reportInput>, @User() user: Me) { return this.designs.report(b, user); }
   @Get('designers/:id') profile(@Param('id', ParseUUIDPipe) id: string, @User() user?: Me) { return this.designs.profile(id, user); }
   @Put('designers/:id/follow') @HttpCode(204) @Auth() follow(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.designs.follow(id, user, true); }
   @Delete('designers/:id/follow') @HttpCode(204) @Auth() unfollow(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.designs.follow(id, user, false); }
