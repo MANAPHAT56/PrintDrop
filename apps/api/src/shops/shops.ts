@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
-import { canMake, canShowProductionInterest, CATEGORIES, doesPremium, type Me, moderateShopInput, type Partner, PREMIUM_SHOP, quoteInput, type ShopApplication, shopApplicationInput, type ShopDetail, type ShopPartner, type ShopProfile, shopProfileInput, type ShopSummary, shopTypesInput, weightedScore } from '@printdrop/shared';
+import { canMake, canShowProductionInterest, CATEGORIES, doesPremium, type Me, moderateShopInput, needsSize, type Partner, PREMIUM_SHOP, quoteInput, type ShopApplication, shopApplicationInput, type ShopDetail, type ShopPartner, type ShopProfile, shopProfileInput, type ShopSummary, shopTypesInput, weightedScore } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
 import { isUniqueViolation, PrismaService } from '../common/prisma.service.js';
@@ -112,9 +112,11 @@ export class ShopsService {
   async quote(designId: string, input: z.infer<typeof quoteInput>, user: Me) {
     const shop = await this.db.shop.findUnique({ where: { ownerId: user.id } });
     if (!shop?.verified) throw new ForbiddenException('ร้านต้องผ่านการยืนยันก่อนเสนอราคา');
-    const d = await this.db.design.findFirst({ where: { id: designId, moderation: 'APPROVED', status: 'PLANNING' }, select: { category: true } });
+    const d = await this.db.design.findFirst({ where: { id: designId, moderation: 'APPROVED', status: 'PLANNING' }, select: { category: true, sizes: true } });
     if (!d) throw new ConflictException('ผลงานนี้ไม่ได้อยู่ในขั้นหาร้านผลิต');
     if (!canMake(shop.types, d.category)) throw new ForbiddenException(WRONG_TYPE);
+    // หลังมีใบเสนอราคาแก้โพสต์ไม่ได้ จึงต้องมีไซซ์ก่อน
+    if (needsSize(d.category) && !d.sizes.length) throw new ConflictException('ดีไซเนอร์ยังไม่ได้กำหนดไซซ์ เสนอราคาได้หลังกำหนดแล้ว');
     try { return await this.db.quote.create({ data: { ...input, designId, shopId: shop.id }, select: { id: true } }); }
     catch (e) { if (isUniqueViolation(e)) throw new ConflictException('ร้านนี้เสนอราคาแล้ว'); throw e; }
   }

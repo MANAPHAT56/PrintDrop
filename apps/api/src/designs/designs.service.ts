@@ -77,7 +77,7 @@ export class DesignsService {
     // ผลงานที่ยังไม่อนุมัติเห็นเฉพาะเจ้าของและทีมงาน
     if (!row || row.moderation === 'REMOVED' || (row.moderation !== 'APPROVED' && row.designerId !== user?.id && user?.role !== 'ADMIN')) throw new NotFoundException('ไม่พบผลงานนี้');
     const [[card], files, comments] = await Promise.all([this.cards([row], user), this.db.privateFile.findMany({ where: { designId: row.id }, ...fileList }), this.db.comment.findMany({ where: { designId: row.id, deletedAt: null }, include: { author: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 100 })]);
-    return { ...card, links: row.links, files, commentList: comments.map((c) => ({ id: c.id, text: c.text, author: c.author.name, mine: c.authorId === user?.id, createdAt: c.createdAt.toISOString() })) };
+    return { ...card, sizes: row.sizes, links: row.links, files, commentList: comments.map((c) => ({ id: c.id, text: c.text, author: c.author.name, mine: c.authorId === user?.id, createdAt: c.createdAt.toISOString() })) };
   }
 
   /** หน้าที่เกินจำนวนจริงจะได้หน้าสุดท้าย เช่นหลังลบรายการสุดท้ายของหน้า */
@@ -152,7 +152,7 @@ export class DesignsService {
   async create(input: z.infer<typeof createDesignInput>, user: Me) {
     const images = await this.images.resolve(input.images);
     return this.db.$transaction(async (tx) => {
-      const d = await tx.design.create({ data: { slug: randomBytes(6).toString('hex'), designerId: user.id, name: input.name, description: input.description, category: input.category, links: input.links, ...images }, select: { id: true, slug: true } });
+      const d = await tx.design.create({ data: { slug: randomBytes(6).toString('hex'), designerId: user.id, name: input.name, description: input.description, category: input.category, sizes: input.sizes, links: input.links, ...images }, select: { id: true, slug: true } });
       await this.files.attach(tx, input.files ?? [], { designId: d.id }, user);
       return d;
     });
@@ -165,7 +165,7 @@ export class DesignsService {
     await this.files.discard(await this.db.$transaction(async (tx) => {
       const { count } = await tx.design.updateMany({
         where: { id, designerId: user.id, moderation: { not: 'REMOVED' }, status: { in: [...EDITABLE_STATUSES] }, quotes: { none: {} } },
-        data: { name: input.name, description: input.description, category: input.category, links: input.links, ...images, moderation: 'PENDING', hiddenReason: null, revision: { increment: 1 } },
+        data: { name: input.name, description: input.description, category: input.category, sizes: input.sizes, links: input.links, ...images, moderation: 'PENDING', hiddenReason: null, revision: { increment: 1 } },
       });
       if (!count) throw new ConflictException('แก้ไขไม่ได้หลังมีร้านเสนอราคาหรือเปิดจองแล้ว');
       // เปลี่ยนหมวดแล้วร้านที่ผลิตหมวดใหม่ไม่ได้ต้องไม่ค้างในรายชื่อร้านที่สนใจ

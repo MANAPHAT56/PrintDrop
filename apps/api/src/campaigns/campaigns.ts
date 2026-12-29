@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, Logger, NotFoundException, type OnApplicationBootstrap, type OnModuleDestroy, Param, ParseUUIDPipe, Post, Query, ServiceUnavailableException } from '@nestjs/common';
-import { COUNTED_ORDER_STATUSES, type Me, openCampaignInput, pageQuery, SHOP_NEXT, type ShipmentList } from '@printdrop/shared';
+import { COUNTED_ORDER_STATUSES, type Me, needsSize, openCampaignInput, pageQuery, SHOP_NEXT, type ShipmentList, type SizeCount, SIZES } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
 import { PrismaService } from '../common/prisma.service.js';
@@ -8,6 +8,8 @@ import { shipmentOf } from '../orders/orders.js';
 import { lockCampaign, PaymentsService } from '../payments/payments.js';
 
 const counted = [...COUNTED_ORDER_STATUSES], CLOSE_EVERY_MS = 60_000, SHIPMENTS_PER_PAGE = 20;
+/** รวมจำนวนแยกตามไซซ์ เรียงจากเล็กไปใหญ่ */
+const bySize = (rows: { size: string | null; quantity: number }[]): SizeCount[] => SIZES.map((size) => ({ size, quantity: rows.filter((r) => r.size === size).reduce((n, r) => n + r.quantity, 0) })).filter((r) => r.quantity);
 
 @Injectable()
 export class CampaignsService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -40,6 +42,7 @@ export class CampaignsService implements OnApplicationBootstrap, OnModuleDestroy
   async open(input: z.infer<typeof openCampaignInput>, user: Me) {
     const closesAt = new Date(input.closesAt), quote = await this.db.quote.findUnique({ where: { id: input.quoteId }, include: { design: true } });
     if (!quote || quote.design.designerId !== user.id) throw new NotFoundException('ไม่พบใบเสนอราคาของผลงานคุณ');
+    if (needsSize(quote.design.category) && !quote.design.sizes.length) throw new ConflictException('กำหนดไซซ์ก่อนเปิดจอง');
     if (closesAt <= new Date()) throw new BadRequestException('วันปิดจองต้องอยู่ในอนาคต');
     if (input.goal < quote.moq) throw new BadRequestException(`เป้าหมายต้องไม่ต่ำกว่าขั้นต่ำของร้าน (${quote.moq} ชิ้น)`);
     if (input.priceSatang < quote.unitCostSatang) throw new BadRequestException('ราคาขายต่ำกว่าต้นทุนที่ร้านเสนอ');
@@ -78,8 +81,8 @@ export class CampaignsService implements OnApplicationBootstrap, OnModuleDestroy
 
   /** งานของร้านพร้อมจำนวนที่ต้องผลิต */
   async mine(user: Me) {
-    const rows = await this.db.campaign.findMany({ where: { shop: { ownerId: user.id } }, include: { design: { select: { slug: true, name: true, status: true } }, orders: { where: { status: { in: counted } }, select: { quantity: true, status: true, shippedAt: true } } }, orderBy: { createdAt: 'desc' } });
-    return rows.map((c) => ({ id: c.id, goal: c.goal, paid: c.orders.reduce((n, o) => n + o.quantity, 0), toShip: c.orders.filter((o) => o.status === 'PAID').length, shipped: c.orders.filter((o) => o.status === 'PAID' && o.shippedAt).length, design: c.design }));
+    const rows = await this.db.campaign.findMany({ where: { shop: { ownerId: user.id } }, include: { design: { select: { slug: true, name: true, status: true } }, orders: { where: { status: { in: counted } }, select: { quantity: true, size: true, status: true, shippedAt: true } } }, orderBy: { createdAt: 'desc' } });
+    return rows.map((c) => ({ id: c.id, goal: c.goal, paid: c.orders.reduce((n, o) => n + o.quantity, 0), sizes: bySize(c.orders), toShip: c.orders.filter((o) => o.status === 'PAID').length, shipped: c.orders.filter((o) => o.status === 'PAID' && o.shippedAt).length, design: c.design }));
   }
 
   /** ร้านเห็นที่อยู่หลังถึงเป้าเท่านั้น และไม่เห็นอีกเมื่อส่งมอบครบ */
@@ -89,10 +92,10 @@ export class CampaignsService implements OnApplicationBootstrap, OnModuleDestroy
     const { status } = c.design, active = status === 'PRODUCTION' || status === 'SHIPPING';
     if (!active && status !== 'COMPLETED') throw new ConflictException('ดูรายการจัดส่งได้หลังปิดจองและถึงเป้าแล้ว');
     const where = { campaignId: id, status: { in: counted } };
-    const [total, shipped] = await Promise.all([this.db.order.count({ where: { campaignId: id, status: 'PAID' } }), this.db.order.count({ where: { campaignId: id, status: 'PAID', shippedAt: { not: null } } })]);
+    const [groups, total, shipped] = await Promise.all([this.db.order.groupBy({ by: ['size'], where, _sum: { quantity: true } }), this.db.order.count({ where: { campaignId: id, status: 'PAID' } }), this.db.order.count({ where: { campaignId: id, status: 'PAID', shippedAt: { not: null } } })]);
     const pages = Math.max(1, Math.ceil((await this.db.order.count({ where })) / SHIPMENTS_PER_PAGE)), page = Math.min(requested, pages);
     const rows = await this.db.order.findMany({ where, include: { buyer: { select: { name: true } } }, orderBy: [{ shippedAt: { sort: 'asc', nulls: 'first' } }, { number: 'asc' }], skip: (page - 1) * SHIPMENTS_PER_PAGE, take: SHIPMENTS_PER_PAGE });
-    return { design: c.design, page, pages, total, shipped, items: rows.map((o) => ({ id: o.id, number: o.number, buyer: o.buyer.name, quantity: o.quantity, payMode: o.payMode, address: active ? o.address : null, refundRequested: o.status === 'REFUND_REQUESTED', shipment: shipmentOf(o) })) };
+    return { design: c.design, page, pages, total, shipped, sizes: bySize(groups.map((g) => ({ size: g.size, quantity: g._sum.quantity ?? 0 }))), items: rows.map((o) => ({ id: o.id, number: o.number, buyer: o.buyer.name, quantity: o.quantity, size: o.size, payMode: o.payMode, address: active ? o.address : null, refundRequested: o.status === 'REFUND_REQUESTED', shipment: shipmentOf(o) })) };
   }
 
   async advance(id: string, user: Me) {

@@ -107,14 +107,16 @@ async function seedPremium(db: PrismaClient) {
   });
   return true;
 }
-/** ให้ InkGift รับผลิตหมวดเสื้อผ้า และเพิ่มโพสต์ตัวอย่าง ยังไม่เปิดจองเพราะระบบยังเลือกไซซ์ไม่ได้ */
+/** ให้ InkGift รับผลิตหมวดเสื้อผ้า และเพิ่มโพสต์ตัวอย่าง ทั้งสองโพสต์ยังไม่เปิดจอง */
 async function seedClothing(db: PrismaClient) {
   const { count } = await db.shop.updateMany({ where: { ownerId: DEMO.inkgift, name: 'InkGift', types: { equals: [PREMIUM_SHOP] } }, data: { types: [CLOTHING, PREMIUM_SHOP], description: 'รับสกรีนและปักเสื้อผ้า จำนวนน้อยก็ทำได้ (ข้อมูลตัวอย่าง)' } });
-  if (await db.design.count({ where: { slug: { in: ['drop-tee', 'denim-jacket'] } } })) return count > 0;
+  const sizes = async (tx: Prisma.TransactionClient) => (await tx.design.updateMany({ where: { slug: 'drop-tee', category: CLOTHING, sizes: { isEmpty: true } }, data: { sizes: ['S', 'M', 'L', 'XL'] } })).count + (await tx.design.updateMany({ where: { slug: 'denim-jacket', category: CLOTHING, sizes: { isEmpty: true } }, data: { sizes: ['M', 'L', 'XL'] } })).count;
+  if (await db.design.count({ where: { slug: { in: ['drop-tee', 'denim-jacket'] } } })) return (await sizes(db)) + count > 0;
   await db.$transaction(async (tx) => {
     await seedItem(tx, ['drop-tee', 'tee', 'เสื้อยืดหยดน้ำยิ้ม', DEMO.mali, CLOTHING, 'PLANNING', 29, 16, 2], 'เสื้อยืดคอกลมสีขาว สกรีนลายหยดน้ำด้านหน้า (ข้อมูลตัวอย่าง)');
     await tx.design.update({ where: { slug: 'drop-tee' }, data: { moreImages: ['/art/tee-2.jpg'] } });
     await seedItem(tx, ['denim-jacket', 'jean', 'แจ็กเก็ตยีนส์ฟอกสีอ่อน', DEMO.fah, CLOTHING, 'VALIDATION', 22, 11, 1], 'แจ็กเก็ตยีนส์กระดุมหน้า ฟอกสีอ่อน (ข้อมูลตัวอย่าง)');
+    await sizes(tx);
   }, { timeout: 30_000 });
   return true;
 }

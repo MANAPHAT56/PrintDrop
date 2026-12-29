@@ -52,7 +52,7 @@ export async function countShare(designId: string, channel: string) { try { awai
 
 export async function createOrder(_: ActionState, d: FormData): Promise<ActionState> {
   let id = '';
-  const r = await run(async () => { id = (await api<{ id: string }>('/orders', { method: 'POST', body: { campaignId: str(d, 'campaignId'), quantity: Number(d.get('quantity')), payMode: str(d, 'payMode'), method: str(d, 'method'), address: str(d, 'address') } })).id; });
+  const r = await run(async () => { id = (await api<{ id: string }>('/orders', { method: 'POST', body: { campaignId: str(d, 'campaignId'), quantity: Number(d.get('quantity')), size: str(d, 'size') || undefined, payMode: str(d, 'payMode'), method: str(d, 'method'), address: str(d, 'address') } })).id; });
   if (r?.error) return r;
   redirect(`/orders/${id}`);
 }
@@ -79,7 +79,7 @@ export async function uploadPrivateFile(d: FormData): Promise<{ id?: string; nam
 }
 /** ส่งเสมอแม้ว่าง เพื่อให้เอาของเดิมออกได้ */
 const attached = (d: FormData) => ({ files: d.getAll('files').map(String), links: d.getAll('links').map((v) => String(v).trim()).filter(Boolean) });
-const designBody = (d: FormData) => ({ ...attached(d), name: str(d, 'name'), description: str(d, 'description'), category: str(d, 'category'), ownsRights: d.get('ownsRights') === 'on', images: d.getAll('images').map(String) });
+const designBody = (d: FormData) => ({ ...attached(d), name: str(d, 'name'), description: str(d, 'description'), category: str(d, 'category'), sizes: d.getAll('sizes').map(String), ownsRights: d.get('ownsRights') === 'on', images: d.getAll('images').map(String) });
 export async function createDesign(_: ActionState, d: FormData) { return run(() => api('/designs', { method: 'POST', body: designBody(d) }), 'ส่งให้ทีมงานตรวจแล้ว'); }
 export async function updateDesign(_: ActionState, d: FormData): Promise<ActionState> {
   const r = await run(() => api(`/designs/${seg(d, 'id')}`, { method: 'PUT', body: designBody(d) }));

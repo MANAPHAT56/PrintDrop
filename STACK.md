@@ -110,6 +110,11 @@ auth, designs, shops, campaigns, orders, payments, reviews, files, reports, prem
 ## ประเภทร้านและหมวด
 - `canMake(types, category)` ใน `packages/shared` ตัดสินว่าร้านกดสนใจผลิตและเสนอราคาหมวดนั้นได้ไหม `viewerShop.makes` ส่งผลนี้ให้หน้าเว็บ
 
+## ไซซ์เสื้อผ้า
+- `Design.sizes` เลือกจาก `SIZES` ใน `packages/shared` หมวดเสื้อผ้าต้องมีอย่างน้อยหนึ่งไซซ์ หมวดอื่นเก็บเป็นค่าว่างเสมอ โพสต์ที่ไม่มีไซซ์ร้านเสนอราคาไม่ได้และเปิดจองไม่ได้
+- `POST /orders` ต้องส่ง `size` ที่อยู่ใน `Design.sizes` เมื่อเป็นเสื้อผ้า เก็บใน `Order.size`
+- `GET /campaigns/mine` และ `/campaigns/:id/shipments` ส่ง `sizes` เป็นยอดที่ชำระแล้วแยกตามไซซ์
+
 ## ของพรีเมียม (พักไว้)
 - ปิดอยู่จนกว่าจะตั้ง `ENABLE_PREMIUM=true` ทั้ง web และ api ตอนปิด API ไม่โหลดโมดูล `premium` และหน้าเว็บตอบ 404 ตารางและข้อมูลยังอยู่ ประเภทร้านที่ซ่อนไว้ไม่หายเมื่อทีมงานแก้ประเภทอื่น
 - โมดูล `premium` แยกจาก `Design` และ `Order` ไม่มีการรับเงิน `PremiumRequest` ไม่ใช่คำสั่งซื้อและไม่นับเป็นยอดจอง

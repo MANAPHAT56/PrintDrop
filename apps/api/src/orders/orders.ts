@@ -1,5 +1,5 @@
-import { Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
-import { type AdminOrders, createOrderInput, listOrdersQuery, type Me, ORDER_STATUSES, orderAmount, type OrderView, refundRequestInput, type Shipment, shipmentInput } from '@printdrop/shared';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { type AdminOrders, createOrderInput, listOrdersQuery, type Me, needsSize, ORDER_STATUSES, orderAmount, type OrderView, refundRequestInput, type Shipment, shipmentInput } from '@printdrop/shared';
 import type { z } from 'zod';
 import { Auth, User } from '../auth/auth.js';
 import { PrismaService } from '../common/prisma.service.js';
@@ -21,7 +21,7 @@ export class OrdersService {
   private async views(rows: Prisma.OrderGetPayload<{ include: typeof include }>[]): Promise<OrderView[]> {
     const paid = await this.designs.paidUnits(rows.map((r) => r.campaignId));
     return rows.map((o) => ({
-      id: o.id, number: o.number, status: o.status, quantity: o.quantity, payMode: o.payMode, amountSatang: o.amountSatang, refundReason: o.refundReason, refundRejection: o.refundRejection, reviewed: !!o.review, createdAt: o.createdAt.toISOString(),
+      id: o.id, number: o.number, status: o.status, quantity: o.quantity, size: o.size, payMode: o.payMode, amountSatang: o.amountSatang, refundReason: o.refundReason, refundRejection: o.refundRejection, reviewed: !!o.review, createdAt: o.createdAt.toISOString(),
       design: { slug: o.campaign.design.slug, name: o.campaign.design.name, imageUrl: o.campaign.design.imageUrl, status: o.campaign.design.status },
       campaign: { goal: o.campaign.goal, paid: paid.get(o.campaignId) ?? 0 },
       payment: o.payment && { id: o.payment.id, status: o.payment.status, simulated: o.payment.provider === 'mock' },
@@ -46,7 +46,8 @@ export class OrdersService {
       if (c.design.designerId === user.id) throw new ForbiddenException('จองผลงานของตัวเองไม่ได้');
       if (c.shop.ownerId === user.id) throw new ForbiddenException('จองงานที่ร้านของตัวเองผลิตไม่ได้');
       if (c.closedAt || c.closesAt <= new Date() || c.design.status !== 'PREORDER') throw new ConflictException('แคมเปญนี้ปิดรับจองแล้ว');
-      return tx.order.create({ data: { campaignId: c.id, buyerId: user.id, quantity: input.quantity, payMode: input.payMode, address: input.address, amountSatang: orderAmount(c.priceSatang, input.quantity, input.payMode) } });
+      if (needsSize(c.design.category) && !(input.size && c.design.sizes.includes(input.size))) throw new BadRequestException('เลือกไซซ์ที่เปิดขาย');
+      return tx.order.create({ data: { campaignId: c.id, buyerId: user.id, quantity: input.quantity, size: needsSize(c.design.category) ? input.size : null, payMode: input.payMode, address: input.address, amountSatang: orderAmount(c.priceSatang, input.quantity, input.payMode) } });
     });
     try { return { id: order.id, paymentId: (await this.payments.start({ orderId: order.id, amountSatang: order.amountSatang, method: input.method })).id }; }
     catch (e) { await this.db.order.update({ where: { id: order.id }, data: { status: 'PAYMENT_FAILED' } }); throw e; }
@@ -77,10 +78,10 @@ export class OrdersService {
     const pages = Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)), page = Math.min(requested, pages);
     const rows = await this.db.order.findMany({ where: { status }, orderBy: [{ createdAt: 'desc' }, { number: 'desc' }], skip: (page - 1) * ADMIN_PAGE_SIZE, take: ADMIN_PAGE_SIZE,
       include: { buyer: { select: { name: true } }, campaign: { select: { shop: { select: { name: true } }, design: { select: { slug: true, name: true } } } } } });
-    return { page, pages, total, counts, items: rows.map((o) => ({ id: o.id, number: o.number, status: o.status, quantity: o.quantity, payMode: o.payMode, amountSatang: o.amountSatang, createdAt: o.createdAt.toISOString(),
+    return { page, pages, total, counts, items: rows.map((o) => ({ id: o.id, number: o.number, status: o.status, quantity: o.quantity, size: o.size, payMode: o.payMode, amountSatang: o.amountSatang, createdAt: o.createdAt.toISOString(),
       buyer: o.buyer.name, shop: o.campaign.shop.name, design: o.campaign.design, refundReason: o.refundReason, refundRejection: o.refundRejection, shipment: shipmentOf(o) })) };
   }
-  refundRequests() { return this.db.order.findMany({ where: { status: 'REFUND_REQUESTED' }, select: { id: true, number: true, amountSatang: true, refundReason: true, buyer: { select: { name: true } } }, orderBy: { createdAt: 'asc' } }); }
+  refundRequests() { return this.db.order.findMany({ where: { status: 'REFUND_REQUESTED' }, select: { id: true, number: true, quantity: true, size: true, amountSatang: true, refundReason: true, buyer: { select: { name: true } } }, orderBy: { createdAt: 'asc' } }); }
 }
 
 @Controller('orders')
