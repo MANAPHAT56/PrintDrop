@@ -8,7 +8,7 @@ const targets = { line: (u: string) => `https://social-plugins.line.me/lineit/sh
 /** ภาพ 1080×1920 สำหรับ Instagram Story */
 async function story(p: Props): Promise<Blob> {
   const c = document.createElement('canvas'); c.width = 1080; c.height = 1920;
-  const g = c.getContext('2d')!, css = getComputedStyle(document.documentElement), v = (n: string) => css.getPropertyValue(n).trim(), display = v('--font-bai'), body = v('--font-plex');
+  const g = c.getContext('2d')!, css = getComputedStyle(document.documentElement), v = (n: string) => css.getPropertyValue(n).trim(), display = v('--font-head'), body = v('--font-plex');
   const img = new Image(); img.src = p.imageUrl;
   await Promise.all([img.decode(), document.fonts.load(`700 84px ${display}`, p.name), document.fonts.load(`600 50px ${body}`, p.name)]);
   const box = (x: number, y: number, w: number, h: number, r: number, color: string) => { g.fillStyle = v(color); g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
@@ -32,7 +32,7 @@ export function ShareBox(p: Props) {
         {(['line', 'facebook', 'x'] as const).map((k) => <button key={k} className="btn-alt" onClick={() => { void countShare(p.id, k); open(targets[k](encodeURIComponent(link(k))), '_blank', 'noopener'); }}>{{ line: 'LINE', facebook: 'Facebook', x: 'X' }[k]}</button>)}
         <button className="btn-alt" onClick={make}>สร้างภาพสตอรี่</button></div>
       <p role="status" className="mt-2 break-all text-ok">{message}</p>
-      {preview && <div className="mt-4 grid max-w-xs gap-3"><img src={preview} alt={`ภาพสตอรี่ของ ${p.name}`} className="rounded-l border-2 border-ink" /><a className="btn" href={preview} download={`${p.slug}-story.png`} onClick={() => void countShare(p.id, 'story')}>ดาวน์โหลดภาพ</a><p className="text-sm text-gray">ดาวน์โหลดแล้วเปิด Instagram เพื่อลงสตอรี่เอง</p></div>}
+      {preview && <div className="mt-4 grid max-w-xs gap-3"><img src={preview} alt={`ภาพสตอรี่ของ ${p.name}`} className="rounded-card border border-line" /><a className="btn" href={preview} download={`${p.slug}-story.png`} onClick={() => void countShare(p.id, 'story')}>ดาวน์โหลดภาพ</a><p className="text-sm text-gray">ดาวน์โหลดแล้วเปิด Instagram เพื่อลงสตอรี่เอง</p></div>}
     </div>
   );
 }

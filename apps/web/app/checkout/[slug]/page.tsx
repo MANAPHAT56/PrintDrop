@@ -15,6 +15,6 @@ export default async function Checkout({ params }: PageProps<'/checkout/[slug]'>
   if (d.mine || d.campaign.producing) return <section className="panel mt-4"><h1 className="mb-2">{d.mine ? 'จองผลงานของตัวเองไม่ได้' : 'จองงานที่ร้านของคุณผลิตไม่ได้'}</h1><p className="mb-4">เพื่อให้ยอดจองมาจากผู้ซื้อจริง</p><Link className="btn" href={`/designs/${d.slug}`}>กลับไปที่ผลงาน</Link></section>;
   return (
     <><h1 className="py-4">Checkout</h1><div className="grid items-start gap-6 md:grid-cols-2"><section className="panel"><CheckoutForm campaignId={d.campaign.id} priceSatang={d.campaign.priceSatang} /></section>
-      <section className="panel md:order-first"><img src={d.imageUrl} alt="" className="mb-3 aspect-4/3 w-full rounded-s bg-line object-cover" /><h2>{d.name}</h2><p>{baht(d.campaign.priceSatang)} ต่อชิ้น</p><Meter paid={d.campaign.paid} goal={d.campaign.goal} /><p className="text-sm text-gray">ระบบจำลอง ไม่มีการตัดเงินจริง</p></section></div></>
+      <section className="panel md:order-first"><img src={d.imageUrl} alt="" className="mb-3 aspect-4/3 w-full rounded-field bg-line object-cover" /><h2>{d.name}</h2><p>{baht(d.campaign.priceSatang)} ต่อชิ้น</p><Meter paid={d.campaign.paid} goal={d.campaign.goal} /><p className="text-sm text-gray">ระบบจำลอง ไม่มีการตัดเงินจริง</p></section></div></>
   );
 }

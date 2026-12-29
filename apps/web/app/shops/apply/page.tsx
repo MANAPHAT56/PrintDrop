@@ -19,7 +19,7 @@ export default async function ApplyShop() {
       <h1 className="mb-2">เปิดร้านกับเรา</h1>
       <p>รับงานพิมพ์ 3D ที่มียอดจองจ่ายแล้ว มีหน้าร้านและคะแนนรีวิวของตัวเอง</p>
       <ul className="my-4 list-disc pl-6 text-gray"><li>ทีมงานตรวจร้านก่อนเปิด ระหว่างนี้คุณยังซื้อของได้ตามปกติ</li><li>อนุมัติแล้วบัญชีนี้จะเปลี่ยนเป็นบัญชีร้าน กดสนใจซื้อและโพสต์ผลงานไม่ได้ แต่ยังสั่งจองของร้านอื่นได้</li><li>ชื่อร้านและระบบพิมพ์แก้เองไม่ได้หลังอนุมัติ</li></ul>
-      {a && <div className="mb-5 rounded-s bg-bg p-4 wrap-anywhere" role="status">{a.rejection ? <><Badge tone="bad">ไม่ผ่านการตรวจ</Badge><p className="mt-2"><b>เหตุผล:</b> {a.rejection}</p><p className="text-sm text-gray">แก้ข้อมูลแล้วส่งใหม่ได้</p></> : <><Badge tone="warn">รอทีมงานตรวจ</Badge><p className="mt-2 text-sm text-gray">ส่งเมื่อ {thaiDate(a.submittedAt)} ถ้าแก้ข้อมูล ให้ส่งใบสมัครใหม่อีกครั้ง</p></>}</div>}
+      {a && <div className="mb-5 rounded-field bg-white p-4 wrap-anywhere" role="status">{a.rejection ? <><Badge tone="bad">ไม่ผ่านการตรวจ</Badge><p className="mt-2"><b>เหตุผล:</b> {a.rejection}</p><p className="text-sm text-gray">แก้ข้อมูลแล้วส่งใหม่ได้</p></> : <><Badge tone="warn">รอทีมงานตรวจ</Badge><p className="mt-2 text-sm text-gray">ส่งเมื่อ {thaiDate(a.submittedAt)} ถ้าแก้ข้อมูล ให้ส่งใบสมัครใหม่อีกครั้ง</p></>}</div>}
       <ActionForm action={applyShop} submit={a ? 'ส่งใบสมัครใหม่' : 'ส่งใบสมัคร'}>
         <label>ชื่อร้าน<input name="name" required maxLength={60} defaultValue={a?.name} /></label>
         <label>ระบบพิมพ์<select key={a?.type} name="type" required defaultValue={a?.type ?? ''}><option value="" disabled>เลือกระบบพิมพ์</option>{SHOP_TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>

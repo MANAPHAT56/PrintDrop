@@ -4,7 +4,6 @@
 .meter .row b small{font:400 .85rem var(--font-body);color:var(--gray);margin-left:4px}
 .bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden}
 .bar::before{content:"";display:block;height:100%;width:var(--p);background:var(--accent);border-radius:99px}
-.meter.near .bar::before{background:var(--warn-solid)}
 .meter.done .bar::before{background:var(--ok)}
 .stepper{list-style:none;padding:0;margin:var(--s2) 0}
 .stepper li{position:relative;display:flex;justify-content:space-between;gap:var(--s2);align-items:center;padding:0 0 28px 44px;min-height:30px}

@@ -4,12 +4,12 @@ import { ActionForm } from '@/components/ui/action-form';
 import { quote, toggleProduction } from '@/lib/actions';
 
 type Viewer = NonNullable<DesignCard['viewerShop']>;
-const tone = 'btn border-ink bg-ink';
+const tone = 'btn border-ink bg-ink text-white';
 /** ปุ่มก่อนเปิดจองที่บัญชีร้านเห็นแทน "สนใจซื้อ" */
 export function ShopAction({ d, shop, next, className = '' }: { d: DesignCard; shop: Viewer; next: string; className?: string }) {
   const href = `/designs/${d.slug}`;
   if (!shop.verified) return <Link className={`btn-alt ${className}`} href={href}>ดูผลงาน</Link>;
-  if (canShowProductionInterest(d.status)) return <ActionForm action={toggleProduction} className="" fields={{ id: d.id, on: shop.interested ? '1' : '0', next }} pressed={shop.interested} tone={`${shop.interested ? 'btn border-ok bg-ok' : tone} ${className}`} submit={shop.interested ? '✓ สนใจผลิต' : 'สนใจผลิต'} />;
+  if (canShowProductionInterest(d.status)) return <ActionForm action={toggleProduction} className="" fields={{ id: d.id, on: shop.interested ? '1' : '0', next }} pressed={shop.interested} tone={`${shop.interested ? 'btn border-ok bg-ok text-white' : tone} ${className}`} submit={shop.interested ? '✓ สนใจผลิต' : 'สนใจผลิต'} />;
   return shop.quoted ? <Link className={`btn-alt ${className}`} href={href}>✓ เสนอราคาแล้ว</Link> : <Link className={`${tone} ${className}`} href={`${href}#quote`}>เสนอราคา</Link>;
 }
 export const QuoteForm = ({ id }: { id: string }) => (

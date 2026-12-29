@@ -1,9 +1,9 @@
 /* ค่าจาก DESIGN.md ความหมายของสีต้องเหมือนกันทุกหน้า */
 @theme {
   --color-*: initial;
-  --color-white: #ffffff; --color-bg: #f7f8fa; --color-line: #e8ebf0; --color-ink: #161b22; --color-gray: #596577;
-  --color-accent: #2563eb; --color-ok: #15803d; --color-ok-bg: #dcfce7; --color-warn: #92400e; --color-warn-bg: #fef3c7; --color-warn-solid: #d97706;
-  --color-bad: #b91c1c; --color-bad-bg: #fee2e2; --color-info: #1d4ed8; --color-info-bg: #dbeafe; --color-like: #e11d48;
-  --font-display: var(--font-bai), sans-serif; --font-body: var(--font-plex), sans-serif;
-  --radius-s: 6px; --radius-l: 20px;
+  --color-white: #ffffff; --color-bg: #f5f7fc; --color-line: #e3e8f2; --color-soft: #e3eaff; --color-ink: #111318; --color-gray: #565d6d;
+  --color-accent: #1d4ed8; --color-ok: #13743a; --color-ok-bg: #ddf6e6; --color-warn: #7a4a00; --color-warn-bg: #fff1b8;
+  --color-bad: #b4233f; --color-bad-bg: #ffe5ea; --color-info: #1d4ed8; --color-info-bg: #e3eaff; --color-like: #cf1f55; --color-blush: #ffb9cc;
+  --font-display: var(--font-head), sans-serif; --font-body: var(--font-plex), sans-serif;
+  --radius-field: 14px; --radius-card: 28px;
 }

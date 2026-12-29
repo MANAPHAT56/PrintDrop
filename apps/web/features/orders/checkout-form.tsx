@@ -5,7 +5,7 @@ import { ActionForm } from '@/components/ui/action-form';
 import { createOrder } from '@/lib/actions';
 import { baht } from '@/lib/format';
 
-const radio = 'flex items-center gap-3 rounded-s border border-line p-3';
+const radio = 'flex items-center gap-3 rounded-field border border-line p-3';
 export function CheckoutForm({ campaignId, priceSatang }: { campaignId: string; priceSatang: number }) {
   const [quantity, setQuantity] = useState(1), [mode, setMode] = useState<'FULL' | 'DEPOSIT'>('FULL');
   return (

@@ -18,7 +18,7 @@ export default async function ShopPage({ params }: PageProps<'/shops/[id]'>) {
   return (
     <>
       <p className="pt-4"><Link className="link" href="/shops">ร้านผลิตทั้งหมด</Link></p>
-      <section className="panel mt-4 flex flex-wrap items-center gap-5"><span aria-hidden className="grid size-20 place-items-center rounded-l bg-ink text-3xl font-bold text-white">{s.name[0]}</span><div className="min-w-0 flex-1"><h1 className="wrap-anywhere">{s.name}</h1><p><Badge tone="ok">✓ ยืนยันร้านแล้ว</Badge></p><ShopScore shop={s} /></div>{mine && <Link className="btn-alt w-full sm:w-auto" href="/studio#shop-profile">แก้ไขข้อมูลร้าน</Link>}</section>
+      <section className="panel mt-4 flex flex-wrap items-center gap-5"><span aria-hidden className="grid size-20 place-items-center rounded-card bg-soft font-display text-3xl font-bold text-info">{s.name[0]}</span><div className="min-w-0 flex-1"><h1 className="wrap-anywhere">{s.name}</h1><p><Badge tone="ok">✓ ยืนยันร้านแล้ว</Badge></p><ShopScore shop={s} /></div>{mine && <Link className="btn-alt w-full sm:w-auto" href="/studio#shop-profile">แก้ไขข้อมูลร้าน</Link>}</section>
       {mine && <p className="mt-3 text-sm text-gray">นี่คือหน้าที่คนอื่นเห็น</p>}
       <Panel title="รายละเอียดร้าน">
         <p className="mb-4 whitespace-pre-line wrap-anywhere">{s.description || 'ร้านยังไม่ได้เขียนรายละเอียด'}</p>
@@ -28,7 +28,7 @@ export default async function ShopPage({ params }: PageProps<'/shops/[id]'>) {
         {links.length || s.phone ? <div className="flex flex-wrap gap-3">{links.map(([label, url]) => <a key={label} className="btn-alt" href={url} target="_blank" rel="noopener noreferrer nofollow ugc">{label}</a>)}{s.phone && <a className="btn-alt" href={`tel:${s.phone.replace(/[^\d+]/g, '')}`}>โทร {s.phone}</a>}</div> : <p className="text-gray">ร้านยังไม่ได้ใส่ช่องทางติดต่อ</p>}
         <p className="mt-4 text-sm text-gray">ใช้สอบถามข้อมูลเท่านั้น การจองและชำระเงินต้องทำใน PrintDrop รายการที่โอนตรงให้ร้านจะไม่อยู่ในระบบคืนเงิน</p>
       </Panel>
-      <Panel title={`รีวิวร้าน (${s.reviews})`}>{s.reviewList.length ? <ul className="divide-y divide-line">{s.reviewList.map((r) => <li key={r.id} className="py-3 wrap-anywhere"><b>{r.author}</b> <span className="text-warn-solid" aria-hidden>★</span> {r.score}/5 <span className="text-sm text-gray">{r.design}</span><br />{r.text}</li>)}</ul> : <p className="text-gray">รีวิวจะขึ้นหลังส่งมอบงานแล้ว</p>}</Panel>
+      <Panel title={`รีวิวร้าน (${s.reviews})`}>{s.reviewList.length ? <ul className="divide-y divide-line">{s.reviewList.map((r) => <li key={r.id} className="py-3 wrap-anywhere"><b>{r.author}</b> <span className="text-accent" aria-hidden>★</span> {r.score}/5 <span className="text-sm text-gray">{r.design}</span><br />{r.text}</li>)}</ul> : <p className="text-gray">รีวิวจะขึ้นหลังส่งมอบงานแล้ว</p>}</Panel>
     </>
   );
 }

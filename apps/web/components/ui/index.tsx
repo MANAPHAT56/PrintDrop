@@ -1,5 +1,6 @@
 import { type DesignStatus, DESIGN_STATUS_LABEL, type OrderStatus, ORDER_STATUS_LABEL, progressPercent, type Rank } from '@printdrop/shared';
 import type { ReactNode } from 'react';
+import { Drip } from './drip';
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'none';
 const tones: Record<Tone, string> = { ok: 'bg-ok-bg text-ok', warn: 'bg-warn-bg text-warn', bad: 'bg-bad-bg text-bad', info: 'bg-info-bg text-info', none: 'bg-line text-ink' };
@@ -12,13 +13,13 @@ const ranks: Record<Rank, string> = { Bronze: 'bg-[#F3E2D3] text-[#7C3F12]', Sil
 export const RankBadge = ({ rank }: { rank: Rank }) => <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${ranks[rank]}`}>◆ {rank}</span>;
 export const Panel = ({ title, children }: { title: string; children: ReactNode }) => <section className="panel mt-6"><h2 className="mb-4">{title}</h2>{children}</section>;
 
-/** แถบยอดจอง: ต่ำกว่า 80% ฟ้า, 80–99% อำพัน, 100% เขียว */
+/** แถบยอดจอง: ต่ำกว่า 100% น้ำเงิน, 100% เขียว หยดยิ้มกว้างขึ้นเมื่อใกล้เป้า */
 export function Meter({ paid, goal }: { paid: number; goal: number }) {
-  const p = progressPercent(paid, goal), [bar, badge] = p >= 100 ? ['bg-ok', <Badge key="b" tone="ok">✓ ครบเป้า</Badge>] : p >= 80 ? ['bg-warn-solid', <Badge key="b" tone="warn">◷ ใกล้ครบเป้า</Badge>] : ['bg-accent', <Badge key="b" tone="info">● กำลังรวมยอด</Badge>];
+  const p = progressPercent(paid, goal), [bar, drip, badge] = p >= 100 ? ['bg-ok', <Drip key="d" mood="cheer" className="w-7 text-ok" />, <Badge key="b" tone="ok">✓ ครบเป้า</Badge>] : p >= 80 ? ['bg-accent', <Drip key="d" mood="happy" />, <Badge key="b" tone="warn">◷ ใกล้ครบเป้า</Badge>] : ['bg-accent', <Drip key="d" />, <Badge key="b" tone="info">● กำลังรวมยอด</Badge>];
   return (
     <div className="my-3">
-      <div className="mb-1.5 flex items-center justify-between"><b className="font-display text-2xl">{p}%<small className="ml-1 font-body text-sm font-normal text-gray">ของเป้า</small></b>{badge}</div>
-      <div className="h-2.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="ความคืบหน้ายอดจอง" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100}><div className={`h-full rounded-full ${bar}`} style={{ width: `${p}%` }} /></div>
+      <div className="mb-8 flex items-center justify-between"><b className="font-display text-2xl">{p}%<small className="ml-1 font-body text-sm font-normal text-gray">ของเป้า</small></b>{badge}</div>
+      <div className="relative"><span className="absolute bottom-1 -translate-x-1/2" style={{ left: `clamp(14px, ${p}%, calc(100% - 14px))` }}>{drip}</span><div className="h-2.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="ความคืบหน้ายอดจอง" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100}><div className={`h-full rounded-full ${bar}`} style={{ width: `${p}%` }} /></div></div>
     </div>
   );
 }
