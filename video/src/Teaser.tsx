@@ -28,14 +28,26 @@ export const Teaser = ({ contact }: TeaserProps) => (
     <Sequence name="Wipe 4" from={531} durationInFrames={19}><DropWipe /></Sequence>
     <Sequence name="Wipe 5" from={741} durationInFrames={19}><DropWipe /></Sequence>
 
-    <Audio name="ดนตรี" src={staticFile("audio/music.wav")} volume={0.5} />
-    <Audio name="หยด 1" from={81} src={staticFile("audio/drop.wav")} volume={0.8} />
-    <Audio name="หยด 2" from={171} src={staticFile("audio/drop.wav")} volume={0.8} />
-    <Audio name="หยด 3" from={291} src={staticFile("audio/drop.wav")} volume={0.8} />
-    <Audio name="แตะเลือกร้าน" from={388} src={staticFile("audio/tap.wav")} volume={0.7} />
-    <Audio name="แตะเปิดจอง" from={460} src={staticFile("audio/tap.wav")} volume={0.7} />
-    <Audio name="หยด 4" from={531} src={staticFile("audio/drop.wav")} volume={0.8} />
-    <Audio name="ครบเป้า" from={706} src={staticFile("audio/done.wav")} volume={0.8} />
-    <Audio name="หยด 5" from={741} src={staticFile("audio/drop.wav")} volume={0.8} />
+    <Audio name="พากย์ 1" from={3} src={staticFile("audio/voice/1-hook.mp3")} volume={0.9} />
+    <Audio name="พากย์ 2" from={96} src={staticFile("audio/voice/2-stock.mp3")} volume={0.9} />
+    <Audio name="พากย์ 3" from={188} src={staticFile("audio/voice/3-post.mp3")} volume={0.9} />
+    <Audio name="พากย์ 4 เสนอราคา" from={307} src={staticFile("audio/voice/4a-quote.mp3")} volume={0.9} />
+    <Audio name="พากย์ 4 เลือกร้าน" from={372} src={staticFile("audio/voice/4b-choose.mp3")} volume={0.9} />
+    <Audio name="พากย์ 4 เปิดจอง" from={437} src={staticFile("audio/voice/4c-open.mp3")} volume={0.9} />
+    <Audio name="พากย์ 5 ไม่ถึงเป้าล่ะ" from={548} src={staticFile("audio/voice/5a-question.mp3")} volume={0.9} />
+    <Audio name="พากย์ 5 คืนเงิน" from={595} src={staticFile("audio/voice/5b-refund.mp3")} volume={0.9} />
+    <Audio name="พากย์ 5 ถึงเป้า" from={672} src={staticFile("audio/voice/5c-goal.mp3")} volume={0.9} />
+    <Audio name="พากย์ 6" from={748} src={staticFile("audio/voice/6-cta.wav")} volume={0.9} />
+
+    {/* ดนตรีและเสียงประกอบเบากว่าเสียงพากย์ */}
+    <Audio name="ดนตรี" src={staticFile("audio/music.wav")} volume={0.2} />
+    <Audio name="หยด 1" from={81} src={staticFile("audio/drop.wav")} volume={0.35} />
+    <Audio name="หยด 2" from={171} src={staticFile("audio/drop.wav")} volume={0.35} />
+    <Audio name="หยด 3" from={291} src={staticFile("audio/drop.wav")} volume={0.35} />
+    <Audio name="แตะเลือกร้าน" from={388} src={staticFile("audio/tap.wav")} volume={0.3} />
+    <Audio name="แตะเปิดจอง" from={460} src={staticFile("audio/tap.wav")} volume={0.3} />
+    <Audio name="หยด 4" from={531} src={staticFile("audio/drop.wav")} volume={0.35} />
+    <Audio name="ครบเป้า" from={706} src={staticFile("audio/done.wav")} volume={0.3} />
+    <Audio name="หยด 5" from={738} src={staticFile("audio/drop.wav")} volume={0.35} />
   </AbsoluteFill>
 );

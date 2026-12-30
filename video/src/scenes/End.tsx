@@ -24,7 +24,7 @@ export const End = ({ contact }: { contact: string }) => {
       <Interactive.Div name="CTA" style={{ position: "absolute", top: 1220, borderRadius: 100, padding: "34px 56px", background: "#1d4ed8", color: "#fff", fontFamily: "Kodchasan", fontWeight: 700, fontSize: 56, whiteSpace: "nowrap", scale: interpolate(frame, [38, 50], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.bezier(0.34, 1.56, 0.64, 1) }) }}>ลงชื่อเป็นดีไซเนอร์กลุ่มแรก</Interactive.Div>
       {contact ? <div style={{ position: "absolute", top: 1400, fontFamily: "IBM Plex Sans Thai", fontWeight: 600, fontSize: 54, opacity: interpolate(frame, [50, 58], [0, 1], clamp) }}>{contact}</div> : null}
       {/* ภาพแมวใช้สัญญา CC BY 2.0 ต้องคงเครดิตนี้ไว้ */}
-      <div style={{ position: "absolute", top: 1530, fontFamily: "IBM Plex Sans Thai", fontSize: 30, lineHeight: 1.5, color: "#565d6d" }}>ภาพงานพิมพ์ 3D: Creative Tools (CC BY 2.0) ตัดขอบภาพ<br />ชื่อร้าน ราคา และยอดจองในคลิปเป็นข้อมูลตัวอย่าง</div>
+      <div style={{ position: "absolute", top: 1530, fontFamily: "IBM Plex Sans Thai", fontSize: 30, lineHeight: 1.5, color: "#565d6d" }}>ภาพงานพิมพ์ 3D: Creative Tools (CC BY 2.0) ตัดขอบภาพ<br />ชื่อร้าน ราคา และยอดจองในคลิปเป็นข้อมูลตัวอย่าง<br />เสียงพากย์สร้างด้วย AI</div>
     </AbsoluteFill>
   );
 };
