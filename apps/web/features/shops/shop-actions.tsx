@@ -14,6 +14,6 @@ export function ShopAction({ d, shop, next, className = '' }: { d: DesignCard; s
 }
 export const QuoteForm = ({ id }: { id: string }) => (
   <ActionForm action={quote} fields={{ id }} submit="ส่งใบเสนอราคา">
-    <label>ต้นทุนต่อชิ้น (บาท)<input name="cost" type="number" min="1" step="0.01" required /></label><label>จำนวนขั้นต่ำ<input name="moq" type="number" min="1" required /></label><label>ระยะเวลาผลิต (วัน)<input name="leadDays" type="number" min="1" max="365" required /></label><label>เงื่อนไข<input name="terms" required maxLength={500} /></label>
+    <label>ราคาผลิตต่อชิ้น รวมกำไรของร้านแล้ว (บาท)<input name="cost" type="number" min="1" step="0.01" required /><small className="font-normal text-gray">ร้านจะได้ตามราคานี้ ส่วนที่ขายได้เกินเป็นของดีไซเนอร์และ PrintDrop</small></label><label>จำนวนขั้นต่ำ (ชิ้น)<input name="moq" type="number" min="1" max="100000" required /></label><label>รับผลิตได้สูงสุด (ชิ้น)<input name="maxQty" type="number" min="1" max="100000" required /><small className="font-normal text-gray">จำนวนที่ร้านทำเสร็จทันเวลาผลิตด้านล่าง ยอดจ่ายครบจำนวนนี้ ระบบปิดจองให้ทันที</small></label><label>ระยะเวลาผลิต (วัน)<input name="leadDays" type="number" min="1" max="365" required /></label><label>เงื่อนไข<input name="terms" required maxLength={500} /></label>
   </ActionForm>
 );

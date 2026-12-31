@@ -8,7 +8,7 @@ import { PrivateStorage } from './files.js';
 
 const DAY = 86_400_000, MAX_LOOSE_FILES = 20;
 /** อัปโหลดแล้วแต่ยังไม่ได้แนบกับอะไร */
-export const LOOSE = { requestId: null, designId: null, premiumPostId: null } as const;
+export const LOOSE = { requestId: null, designId: null, premiumPostId: null, hireJobId: null } as const;
 /** ใช้กับโพสต์ทั้งสองแบบ */
 export const fileList = { select: { id: true, name: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } satisfies Prisma.Design$filesArgs;
 
@@ -36,7 +36,7 @@ export class Attachments {
     return { name: f.name, data: await this.storage.read(f.key) };
   }
   /** ให้โพสต์มีไฟล์ตรงกับ ids เท่านั้น คืน key ที่ต้องลบหลัง transaction สำเร็จ */
-  async attach(tx: Prisma.TransactionClient, ids: string[], post: { designId: string } | { premiumPostId: string }, user: Me) {
+  async attach(tx: Prisma.TransactionClient, ids: string[], post: { designId: string } | { premiumPostId: string } | { hireJobId: string }, user: Me) {
     const gone = await tx.privateFile.findMany({ where: { ...post, id: { notIn: ids } }, select: { id: true, key: true } });
     await tx.privateFile.deleteMany({ where: { id: { in: gone.map((f) => f.id) } } });
     const { count } = await tx.privateFile.updateMany({ where: { id: { in: ids }, ownerId: user.id, OR: [LOOSE, post] }, data: post });

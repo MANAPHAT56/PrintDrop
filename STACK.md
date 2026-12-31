@@ -14,14 +14,14 @@
 | Frontend | Next.js 16, TypeScript, Tailwind 4 | OpenNext และ deploy ขึ้น Workers |
 | Backend | NestJS 12 | เลือกที่ deploy |
 | Database | Prisma 7 กับ PostgreSQL 17 ในเครื่อง | สร้าง Supabase แล้วเปลี่ยน `DATABASE_URL` |
-| Auth | API ตรวจ JWT และ Role มีโค้ดตรวจของ Supabase แต่ยังไม่ได้ลองกับโปรเจกต์จริง ในเครื่องใช้ login จำลอง | หน้าสมัครและ login ของ Supabase |
+| Auth | login ด้วย Google ผ่าน Supabase Auth ทดสอบกับ Supabase จำลองแล้ว ในเครื่องยังมีบัญชีตัวอย่าง | สร้างโปรเจกต์ Supabase และ Google OAuth แล้วลองกับของจริง |
 | ไฟล์ | รูปและวิดีโอสาธารณะเก็บในเครื่อง (`ImageStorage`, `VideoStorage`) และไฟล์ผลิตส่วนตัว (`ProductionStorage`) พร้อมข้อตกลงและประวัติการโหลด | R2 และ signed URL |
-| ชำระเงิน | MockPaymentProvider | ผู้ให้บริการจริงและ endpoint รับ webhook |
+| ชำระเงิน | MockPaymentProvider และ StripePaymentProvider ทดสอบกับ Stripe จำลองในเครื่องแล้ว | ใส่ key แล้วลองกับโหมดทดสอบของ Stripe จริง |
 | ป้องกันเว็บ | ยังไม่มี rate limiting | WAF, rate limiting, Turnstile |
 
 - Role เชื่อจากตาราง `User` เท่านั้น ไม่เชื่อ metadata ใน JWT
 - ผู้ซื้อเป็นดีไซเนอร์ได้เอง (`POST /me/designer`) ดีไซเนอร์มีสิทธิ์ของผู้ซื้อครบ ส่วนการเป็นร้านต้องให้ทีมงานอนุมัติใบสมัคร
-- API ไม่ยอมเปิดเมื่อ `NODE_ENV=production` แล้วยังเปิด login หรือการจ่ายเงินจำลอง และเมื่อไม่เปิดการจ่ายเงินจำลองจะไม่รับจอง
+- API ไม่ยอมเปิดเมื่อ `NODE_ENV=production` แล้วยังเปิด login หรือการจ่ายเงินจำลอง และถ้าไม่ได้ตั้งค่าทั้ง Stripe และการจ่ายเงินจำลองจะไม่รับจอง
 
 ## Docker
 - `docker-compose.dev.yml` กับ `docker/Dockerfile.dev` ใช้พัฒนา มี login และการจ่ายเงินจำลอง เปิด port เฉพาะในเครื่อง
@@ -35,23 +35,40 @@
 - Turnstile: สมัครสมาชิก login รายงาน และฟอร์มติดต่อ
 
 ## โมดูล NestJS
-auth, designs, shops, campaigns, orders, payments, reviews, files, reports, clips, production, premium
+auth, designs, shops, campaigns, orders, payments, reviews, files, reports, clips, production, premium, hire
 (users อยู่ใน auth และโปรไฟล์อยู่ใน designs ส่วน quotes อยู่ใน shops)
 
-## ชำระเงินจำลอง
-- interface `PaymentProvider`: createPayment, refund, handleWebhook
-- MVP ใช้ MockPaymentProvider (สำเร็จ / ไม่สำเร็จ) เปลี่ยนเป็น Opn หรือ Stripe ภายหลัง
+## ชำระเงิน
+- interface `PaymentProvider`: createPayment, checkoutUrl, refund, handleWebhook เลือกจากค่าใน env ตอนเปิด API: Stripe, จำลอง หรือไม่รับจอง ใช้พร้อมกันไม่ได้
 - ห้ามเปิดรับเงินจริงขณะใช้ mock และต้องปิดปุ่มจำลองบน production
+- เว็บอ่าน `GET /payments/mode` เพื่อบอกผู้ใช้ว่าตัดเงินจริงไหม
+
+### Stripe
+- เรียก REST API ตรง ไม่ใช้ SDK (`apps/api/src/payments/stripe.ts`) ล็อกเวอร์ชัน `API_VERSION` ผู้ซื้อจ่ายบนหน้า Checkout ของ Stripe เลขบัตรไม่ผ่านระบบเรา
+- API ไม่ยอมเปิดเมื่อใส่ค่าไม่ครบ ใช้ key ทดสอบบน production ใช้ key จริงโดยไม่มี HTTPS หรือใช้ key จริงพร้อม login จำลอง
+- หนึ่งคำสั่งซื้อมีหนึ่ง Checkout Session (`Payment.providerRef`) อายุ 31 นาที หมดเวลาแล้วเป็น PAYMENT_FAILED ต้องจองใหม่ กลับไปจ่ายต่อได้ด้วย `POST /payments/:id/checkout`
+- webhook เข้าที่เว็บ `/webhooks/stripe` แล้วส่งเนื้อหาดิบต่อให้ `POST /payments/webhook` เพราะ API ไม่เปิดออกนอก ตรวจลายเซ็นและอายุไม่เกิน 5 นาที แล้วถามสถานะล่าสุดจาก Stripe ก่อนเปลี่ยนข้อมูลเสมอ
+- การกลับมาหน้าเว็บหลังจ่ายไม่ใช่หลักฐานว่าเงินเข้า นับยอดเมื่อ webhook ยืนยันเท่านั้น
+- เงินคืนอาจไม่เข้าทันที `Payment.refundStatus` เป็น PENDING ระหว่างรอ และ FAILED เมื่อไม่สำเร็จ ซึ่งขึ้นในรายการคืนเงินของทีมงานให้สั่งใหม่ รายการที่คืนอยู่ไม่นับเป็นยอดจองและร้านไม่เห็นในรายการส่ง
+- PromptPay ผู้ซื้ออาจต้องแจ้งบัญชีรับเงินคืนทางอีเมลที่ Stripe ส่งให้
+- คืนเงินใน Stripe Dashboard เองไม่เปลี่ยนสถานะในระบบ ให้คืนจากหน้าทีมงาน
 
 ## ปิดจองอัตโนมัติ
 - `CampaignsService` ตรวจตอน API เริ่มทำงานและทุก 1 นาที ปิดแคมเปญที่เลย `closesAt` ด้วยกฎเดียวกับ `POST /campaigns/:id/close` ของทีมงาน
 - รันหลายเครื่องได้เพราะล็อกแถวแคมเปญก่อนปิด รายการที่คืนเงินไม่สำเร็จจะลองใหม่ในรอบถัดไป
 - API ต้องเปิดค้างไว้ ถ้าที่ deploy พัก API เมื่อไม่มีคนใช้ การปิดจองจะช้าจนกว่า API จะตื่น
+- `Quote.maxQty` คือจำนวนสูงสุดที่ร้านรับผลิตได้ ใบเสนอราคาใหม่ต้องมีและต้องไม่ต่ำกว่า `moq` เป้าต้องไม่เกินค่านี้ ใบเก่าเป็นค่าว่าง คือไม่จำกัด
+- `POST /orders` ตอบ 409 เมื่อขอเกินจำนวนที่เหลือ นับเฉพาะยอดที่จ่ายแล้ว รายการค้างจ่ายไม่กันที่ `PaymentsService.apply` ตรวจซ้ำใต้ล็อกแคมเปญ ครบพอดีปิดจองและเริ่มผลิต ถ้าเกินคืนเต็ม
+- เงินที่เข้าหลังปิดหรือเกินจำนวนจะจอง `refundSatang` ไว้ก่อนคืน ถ้าคืนไม่สำเร็จ รอบตรวจทุก 1 นาทีลองใหม่ และไม่นับเป็นยอดจองที่ใช้ตัดสินเป้า
 
 ## จัดส่ง
 - `GET /campaigns/:id/shipments?page=` เฉพาะร้านเจ้าของงาน หน้าละ 20 รายการ ส่งที่อยู่เฉพาะสถานะ PRODUCTION และ SHIPPING
 - `PUT /orders/:id/shipment` ใส่หรือแก้เลขพัสดุได้เฉพาะสถานะ SHIPPING และคำสั่งซื้อที่ PAID รายการที่ขอคืนเงินอยู่ส่งไม่ได้
 - `POST /orders/:id/refund-reject` ทีมงานไม่อนุมัติคืนเงินพร้อมเหตุผล คำสั่งซื้อกลับเป็น PAID และผู้ซื้อยื่นขอใหม่ได้
+- `POST /orders/:id/refund-request` ต้องส่ง `cause` (`CHANGED_MIND` หรือ `PROBLEM`) API กำหนด `Order.refundKind` จากขั้นของงานตอนยื่น
+- `POST /orders/:id/refund` อนุมัติได้เฉพาะรายการที่มีคำขอ `PROBLEM` คืนเต็ม `BEFORE_PRODUCTION` หักค่ารับชำระเงิน `AFTER_PRODUCTION` ทีมงานต้องส่ง `deductFee` ส่วนแคมเปญไม่ถึงเป้าคืนเต็มเสมอ
+- `Payment.feeSatang` คือค่ารับชำระเงินที่หักจริง ระบบจำลองคิดจาก `PAYMENT_FEE_RATE` ซึ่งเป็นอัตราสมมติ ส่วน Stripe ใช้ยอดที่หักจริง รายการที่ไม่มีค่านี้คืนเต็ม
+- `Payment.refundSatang` บันทึกยอดก่อนสั่งคืน การเรียกซ้ำใช้ยอดเดิม และปฏิเสธคำขอหลังบันทึกยอดแล้วไม่ได้
 - เลื่อนเป็น COMPLETED ได้เมื่อคำสั่งซื้อ PAID มีเลขพัสดุครบ และไม่มีคำขอคืนเงินค้างในรายการที่ยังไม่ส่ง
 
 ## คะแนนร้าน
@@ -61,6 +78,14 @@ auth, designs, shops, campaigns, orders, payments, reviews, files, reports, clip
 - รีวิวมีสองคะแนน: ผลงาน (ขึ้นโปรไฟล์ดีไซเนอร์) และร้านผลิต
 - อันดับคะแนน = (เฉลี่ย × จำนวนรีวิว + 4.5 × 10) / (จำนวนรีวิว + 10)
 - ยอดนิยม = จำนวนงานสำเร็จ
+
+## ราคาผลิตและส่วนแบ่ง
+- `Quote.unitCostSatang` คือราคาผลิตต่อชิ้นที่ร้านเสนอ รวมกำไรของร้านแล้ว ร้านได้ตามราคานี้
+- `designerShare` ใน `packages/shared` คิดเงินที่ดีไซเนอร์ได้ต่อชิ้น = ราคาขาย − ราคาผลิต − ส่วนแบ่งแพลตฟอร์ม
+- `PLATFORM_FEE_PERCENT` (10) เป็นอัตราทดลองสำหรับแสดงผล ยังไม่ใช้ตัดเงิน รวมค่ารับชำระเงินแล้ว และคิดจากราคาสินค้า ไม่รวมค่าส่ง
+- `DEPOSIT_ENABLED` ใน `packages/shared` ปิดอยู่ หน้าชำระเงินจึงมีแค่จ่ายเต็มจำนวน และ API ตอบ 400 ถ้าส่งมัดจำมา คำสั่งซื้อมัดจำเดิมยังแสดงได้
+- หน้าชำระเงินยังไม่มีช่องค่าส่ง ต้องทำก่อนรับเงินจริง
+- หน้าเปิดจองเตือนเมื่อดีไซเนอร์ขาดทุนแต่ยังเปิดจองได้ ส่วน `POST /campaigns` ตอบ 400 เมื่อราคาขายต่ำกว่าราคาผลิต
 
 ## ร้านสนใจผลิต
 - เก็บใน `ProductionInterest` แยกจาก `Interest` และไม่ใช่ใบเสนอราคา บัญชีร้านกดสนใจซื้อไม่ได้
@@ -146,6 +171,23 @@ auth, designs, shops, campaigns, orders, payments, reviews, files, reports, clip
 - `ShopContactClick` นับจำนวนการกดติดต่อ ไม่เก็บตัวผู้กด
 - `Shop.types` มีได้หลายค่าจาก `SHOP_TYPES` ใช้ `canMake` และ `doesPremium` ตรวจสิทธิ์ทั้งใน API และหน้าเว็บ ทีมงานแก้ที่ `PUT /shops/:id/types` ถอนประเภทที่มีงานค้างไม่ได้
 - โพสต์มี `links` และ `files` ใน `createDesignInput` และ `premiumPostInput` ถ้าไม่ส่งตอนแก้ไขคือใช้ของเดิม
+
+## จ้างผลิต (ปิดสวิตช์ไว้)
+- ปิดอยู่จนกว่าจะตั้ง `ENABLE_HIRE=true` ทั้ง web และ api ตอนปิด API ไม่โหลดโมดูล `hire` และหน้าเว็บตอบ 404
+- `HireJob` แยกจาก `Design` และ `Order` ไม่มีการรับเงินและไม่นับเป็นยอดจอง สถานะที่แสดงคำนวณใน `stateOf` จาก `status`, `moderation` และ `closesAt` จึงไม่ต้องมีงานเบื้องหลังมาปิดรับราคา
+- `GET /hire/jobs` เฉพาะร้านที่ยืนยันแล้ว (กรองหมวดด้วย `canMake`) กับทีมงาน สิทธิ์เปิดงานและภาพของร้านอยู่ใน `seenBy` ร้านที่ไม่ถูกเลือกเปิดงานไม่ได้อีก
+- `PUT /hire/jobs/:id/offer` ส่ง `revision` ของโพสต์ และ `POST /hire/jobs/:id/choose` ส่ง `revision` ของราคา ถ้าอีกฝ่ายเพิ่งแก้จะได้ 409 การแก้โพสต์ เสนอราคา ถอนราคา และเลือกร้านล็อกแถวของงานก่อนเสมอ
+- ข้อมูลที่ส่งให้ร้านไม่มีราคาและจำนวนข้อเสนอของร้านอื่น ส่วนชื่อ ช่องทางติดต่อ และไฟล์ส่งให้เฉพาะร้านที่ถูกเลือก
+- ภาพเป็น `PrivateFile` เปิดผ่าน `GET /hire/images/:id` ซึ่งตรวจสิทธิ์ทุกครั้ง ห้ามใช้ `/files/images` ที่เป็นสาธารณะ
+- `HireFile` ใช้ `ProductionStorage` เดียวกับไฟล์สำหรับผลิต ร้านที่ถูกเลือกต้องยอมรับ `PRODUCTION_TERMS` ก่อนโหลด ทีมงานเปิดไม่ได้
+- `HIRE_OPEN_DAYS` และ `MAX_OPEN_HIRE_JOBS` อยู่ใน `packages/shared`
+
+## Login ด้วย Google
+- เส้นทาง: `/auth/google` → Supabase → Google → Supabase → `/auth/callback` ใช้ PKCE โค้ดอยู่ใน `apps/web/lib/auth.ts` เรียก Supabase Auth ตรง ไม่ใช้ SDK
+- token อยู่ใน cookie แบบ httpOnly `pd_session` (access) และ `pd_refresh` เบราว์เซอร์ไม่ได้ token หรือ key ของ Supabase
+- `proxy.ts` ต่ออายุเมื่อเหลือแค่ `pd_refresh` เส้นทางอัปโหลดต้องไม่ผ่าน proxy เพราะ Next.js จะตัดไฟล์ที่ 10 MB จึงต่ออายุใน `forward-upload.ts` เพิ่มเส้นทางอัปโหลดใหม่ต้องเพิ่มใน matcher ด้วย
+- API สร้าง `User` ให้ครั้งแรกเป็นผู้ซื้อ ใช้ชื่อจาก Google ไม่เก็บอีเมล และรับเฉพาะ token ที่เซ็นด้วย ES256 หรือ RS256
+- ถ้าย้ายฐานข้อมูลไป Supabase ต้องปิด Data API (Integrations → Data API) ก่อน ตารางของ Prisma ไม่มี RLS ใครมี publishable key จะอ่านและแก้ข้อมูลได้
 
 ## โครงสร้างโค้ด
 - `apps/web` (Next.js): `app/` route, `features/<domain>/`, `components/ui/`, `styles/tokens.css`

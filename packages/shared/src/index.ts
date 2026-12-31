@@ -33,6 +33,20 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
 /** ยอดจองนับเฉพาะรายการที่ชำระเงินสำเร็จและเงินยังไม่ถูกคืน */
 export const COUNTED_ORDER_STATUSES = ['PAID', 'REFUND_REQUESTED'] as const satisfies readonly OrderStatus[];
 
+/** ส่วนแบ่งแพลตฟอร์มจากราคาสินค้า รวมค่ารับชำระเงินแล้ว ไม่คิดจากค่าส่ง เป็นอัตราทดลอง แก้ที่นี่ที่เดียว */
+export const PLATFORM_FEE_PERCENT = 10;
+export const platformFee = (priceSatang: number) => Math.round((priceSatang * PLATFORM_FEE_PERCENT) / 100);
+/** เงินที่ดีไซเนอร์ได้ต่อชิ้น = ราคาขาย − ราคาผลิตที่ร้านเสนอ − ส่วนแบ่งแพลตฟอร์ม ติดลบคือขาดทุน */
+export const designerShare = (priceSatang: number, unitCostSatang: number) => priceSatang - unitCostSatang - platformFee(priceSatang);
+
+/** อัตราค่ารับชำระเงินสมมติ หน่วย 1/10,000 ยังไม่รวม VAT ใช้ประมาณให้ผู้ซื้อเห็นก่อนจ่าย และใช้ในระบบจำลอง ระบบจริงใช้ยอดที่ผู้ให้บริการหัก */
+export const PAYMENT_FEE_RATE = { PROMPTPAY: 165, CARD: 365 } as const;
+export type PayMethod = keyof typeof PAYMENT_FEE_RATE;
+export const paymentFee = (amountSatang: number, method: PayMethod) => Math.round((amountSatang * PAYMENT_FEE_RATE[method] * 107) / 1_000_000);
+/** PROBLEM คืนเต็ม, BEFORE_PRODUCTION เปลี่ยนใจก่อนผลิต หักค่ารับชำระเงิน, AFTER_PRODUCTION ทีมงานเลือกยอดคืน */
+export type RefundKind = 'PROBLEM' | 'BEFORE_PRODUCTION' | 'AFTER_PRODUCTION';
+export const REFUND_KIND_LABEL: Record<RefundKind, string> = { PROBLEM: 'มีปัญหากับสินค้าหรือร้าน', BEFORE_PRODUCTION: 'เปลี่ยนใจก่อนเริ่มผลิต', AFTER_PRODUCTION: 'เปลี่ยนใจหลังเริ่มผลิต' };
+
 export const CLOTHING = 'เสื้อผ้า';
 export const CATEGORIES = ['ฟิกเกอร์', 'ของสะสม', 'ของตั้งโต๊ะ', CLOTHING] as const;
 /** ไซซ์ที่ดีไซเนอร์เลือกเปิดขายได้ เรียงจากเล็กไปใหญ่ */
@@ -57,6 +71,8 @@ export const REPORT_REASONS = { SPAM: 'สแปม', COPYRIGHT: 'ละเม�
 
 /** ค่าสมมติจาก mockup ต้องยืนยันก่อนใช้จริง */
 export const DEPOSIT_PERCENT = 50;
+/** ปิดมัดจำในรอบทดลอง เพราะยังไม่มีวิธีเก็บเงินส่วนที่เหลือ คำสั่งซื้อมัดจำเดิมยังแสดงได้ */
+export const DEPOSIT_ENABLED: boolean = false;
 export const orderAmount = (priceSatang: number, quantity: number, mode: 'FULL' | 'DEPOSIT') =>
   mode === 'FULL' ? priceSatang * quantity : Math.ceil((priceSatang * quantity * DEPOSIT_PERCENT) / 100);
 
@@ -163,13 +179,14 @@ export const listClipsQuery = z.object({ following: z.literal('1').optional(), d
 /** before คือเวลาของรายงานล่าสุดที่ทีมงานเห็น รายงานที่เข้ามาหลังจากนั้นต้องยังรอตรวจ */
 export const dismissReportsInput = z.object({ before: z.iso.datetime() });
 export const hideDesignInput = z.object({ revision: z.number().int().min(0), reason: text(300) });
-export const quoteInput = z.object({ unitCostSatang: z.number().int().positive().max(100_000_000), moq: z.number().int().positive().max(100_000), leadDays: z.number().int().positive().max(365), terms: text(500) });
+export const quoteInput = z.object({ unitCostSatang: z.number().int().positive().max(100_000_000), moq: z.number().int().positive().max(100_000), maxQty: z.number().int().positive().max(100_000), leadDays: z.number().int().positive().max(365), terms: text(500) })
+  .refine((q) => q.maxQty >= q.moq, { path: ['maxQty'], message: 'จำนวนสูงสุดต้องไม่ต่ำกว่าจำนวนขั้นต่ำ' });
 export const openCampaignInput = z.object({
   quoteId: id, priceSatang: z.number().int().positive().max(100_000_000), goal: z.number().int().positive().max(100_000),
   closesAt: z.iso.datetime(), sampleConfirmed: z.literal(true),
 });
 export const createOrderInput = z.object({
-  campaignId: id, quantity: z.number().int().min(1).max(10), size: z.enum(SIZES).optional(), variant: text(MAX_VARIANT_NAME).optional(), payMode: z.enum(['FULL', 'DEPOSIT']),
+  campaignId: id, quantity: z.number().int().min(1).max(10), size: z.enum(SIZES).optional(), variant: text(MAX_VARIANT_NAME).optional(), payMode: z.enum(['FULL', 'DEPOSIT']).refine((m) => DEPOSIT_ENABLED || m === 'FULL', 'ตอนนี้รับเฉพาะจ่ายเต็มจำนวน'),
   method: z.enum(['PROMPTPAY', 'CARD']), address: text(500),
 });
 export const shipmentInput = z.object({ carrier: text(50), trackingNumber: z.string().trim().regex(/^[A-Za-z0-9-]{5,40}$/, 'เลขพัสดุใช้ได้เฉพาะ A-Z, 0-9 และขีด ยาว 5-40 ตัว') });
@@ -177,7 +194,12 @@ export const pageQuery = z.object({ page: z.coerce.number().int().min(1).max(100
 export const listOrdersQuery = pageQuery.extend({ status: z.enum(ORDER_STATUSES).optional() });
 export const trophyKey = z.enum(TROPHY_KEYS);
 export const revokeTrophyInput = z.object({ reason: text(300) });
-export const refundRequestInput = z.object({ reason: text(300) });
+export const refundRequestInput = z.object({ cause: z.enum(['CHANGED_MIND', 'PROBLEM']), reason: text(300) });
+export const rejectRefundInput = z.object({ reason: text(300) });
+/** deductFee ใช้เฉพาะคำขอหลังเริ่มผลิต กรณีอื่นระบบใช้กติกาเอง */
+export const approveRefundInput = z.object({ deductFee: z.boolean().optional() });
+/** live คือตัดเงินจริง */
+export interface PaymentMode { provider: 'mock' | 'stripe' | 'disabled'; live: boolean }
 export const mockPaymentInput = z.object({ outcome: z.enum(['SUCCEEDED', 'FAILED']) });
 const score = z.number().int().min(1).max(5);
 export const reviewInput = z.object({ designScore: score, shopScore: score, text: text(300) });
@@ -263,6 +285,50 @@ export function answerProblem(f: PremiumField, value: string): string | null {
 }
 export const premiumQuoteInput = z.object({ totalSatang: z.number().int().positive().max(2_000_000_000), leadDays: z.number().int().positive().max(365), message: z.string().trim().max(500) });
 export const declineInput = z.object({ reason: text(300) });
+
+// จ้างผลิต: เจ้าของแบบโพสต์หาร้านโดยไม่เปิดจอง แล้วตกลงและจ่ายกับร้านเอง
+/** ทั้งสองค่าเป็นข้อเสนอใน IDEA.md ปรับที่นี่ที่เดียว */
+export const HIRE_OPEN_DAYS = 14, MAX_OPEN_HIRE_JOBS = 3;
+export const HIRE_CATEGORIES = [...CATEGORIES, 'งานพิมพ์ 3D อื่น ๆ'] as const;
+export const HIRE_STATES = { PENDING: 'รอทีมงานตรวจ', REJECTED: 'ไม่ผ่านการตรวจ', OPEN: 'เปิดรับราคา', EXPIRED: 'ปิดรับราคาแล้ว', CHOSEN: 'เลือกร้านแล้ว', CLOSED: 'ปิดงานแล้ว' } as const;
+export type HireState = keyof typeof HIRE_STATES;
+/** ผลของราคาที่ร้านเสนอ ในมุมของร้าน */
+export const HIRE_OUTCOMES = { WAITING: 'รอลูกค้าเลือก', CHOSEN: 'ลูกค้าเลือกร้านคุณ', LOST: 'ลูกค้าเลือกร้านอื่น', CLOSED: 'ปิดงานแล้ว' } as const;
+export type HireOutcome = keyof typeof HIRE_OUTCOMES;
+const thaiToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
+export const hireJobInput = z.object({
+  title: text(60), description: text(1000), category: z.enum(HIRE_CATEGORIES), quantity: z.number().int().min(1).max(MAX_QUANTITY),
+  neededBy: z.iso.date().refine((v) => v > thaiToday(), 'วันที่ต้องใช้ต้องเป็นวันพรุ่งนี้เป็นต้นไป').refine((v) => v < '2100', 'วันที่ต้องใช้ไม่ถูกต้อง'),
+  /** งบรวมทั้งงาน null คือไม่ระบุ */
+  budgetSatang: z.number().int().positive().max(2_000_000_000).nullable(),
+  /** ร้านเห็นหลังถูกเลือกเท่านั้น */
+  contact: text(100),
+  /** id ของไฟล์ที่อัปโหลดผ่าน /attachments */
+  images: z.array(id).min(1, 'ใส่ภาพอย่างน้อยหนึ่งภาพ').max(MAX_IMAGES).refine(unique, 'มีภาพซ้ำกัน'),
+  ownsRights: z.literal(true),
+});
+/** revision คือโพสต์ฉบับที่ร้านเห็นตอนคิดราคา */
+export const hireOfferInput = premiumQuoteInput.extend({ revision: z.number().int().min(0) });
+/** revision คือราคาฉบับที่ลูกค้าเห็นตอนเลือก */
+export const chooseOfferInput = z.object({ offerId: id, revision: z.number().int().min(0) });
+export interface HireJobSummary {
+  id: string; number: number; title: string; category: string; quantity: number; neededBy: string; budgetSatang: number | null; state: HireState; createdAt: string; closesAt: string | null; cover: string | null;
+  /** จำนวนร้านที่เสนอราคา ส่งให้เจ้าของกับทีมงานเท่านั้น */
+  offers: number | null;
+  /** ร้านที่เปิดดูเสนอราคาไปแล้ว */
+  offered: boolean;
+}
+export interface HireOfferView { id: string; revision: number; totalSatang: number; leadDays: number; message: string; updatedAt: string; chosen: boolean; shop: { id: string; name: string; /** มีค่าหลังเลือกร้านนี้ */ contacts: ShopContacts | null } }
+export interface HireJobView extends HireJobSummary {
+  as: 'OWNER' | 'SHOP' | 'ADMIN'; description: string; images: string[]; revision: number; rejection: string | null; editable: boolean;
+  /** ร้านเห็นชื่อและช่องทางติดต่อหลังถูกเลือกเท่านั้น */
+  owner: string | null; contact: string | null;
+  /** เจ้าของเห็นทุกร้าน ร้านเห็นเฉพาะของตัวเอง */
+  offerList: HireOfferView[];
+  fileCount: number; files: { id: string; name: string; size: number; createdAt: string; downloadedAt: string | null }[]; termsAcceptedAt: string | null;
+}
+export interface MyHireOffer { id: string; totalSatang: number; leadDays: number; outcome: HireOutcome; job: { id: string; number: number; title: string }; /** ยังเปิดดูงานได้ */ open: boolean }
+
 export const CONTACT_CHANNELS = ['facebook', 'instagram', 'line', 'website', 'phone'] as const;
 export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
 export const contactClickInput = z.object({ channel: z.enum(CONTACT_CHANNELS) });
@@ -303,7 +369,7 @@ export interface ShopSummary { id: string; name: string; types: string[]; materi
 export type ShopProfile = z.output<typeof shopProfileInput>;
 /** รายการคำสั่งซื้อที่ทีมงานเห็น ไม่มีที่อยู่ผู้ซื้อ */
 export interface AdminOrders {
-  items: { id: string; number: number; status: OrderStatus; quantity: number; size: string | null; variant: string | null; payMode: 'FULL' | 'DEPOSIT'; amountSatang: number; createdAt: string; buyer: string; shop: string; design: { slug: string; name: string }; refundReason: string | null; refundRejection: string | null; shipment: Shipment | null }[];
+  items: { id: string; number: number; status: OrderStatus; quantity: number; size: string | null; variant: string | null; payMode: 'FULL' | 'DEPOSIT'; amountSatang: number; createdAt: string; buyer: string; shop: string; design: { slug: string; name: string }; refundReason: string | null; refundRejection: string | null; refundSatang: number | null; shipment: Shipment | null }[];
   page: number; pages: number; total: number; counts: Record<OrderStatus, number>;
 }
 export interface ReportedItem {
@@ -318,7 +384,10 @@ export interface ReportedItem {
 }
 export interface ShopApplication extends ShopProfile { id: string; name: string; types: string[]; rejection: string | null; revision: number; submittedAt: string }
 export interface ShopDetail extends ShopSummary, Omit<ShopProfile, 'material' | 'leadDays'> { partners: Partner[]; reviewList: { id: string; score: number; text: string; author: string; design: string }[] }
-export interface CampaignView { id: string; priceSatang: number; goal: number; paid: number; closesAt: string; open: boolean; shop: { id: string; name: string }; leadDays: number;
+export interface CampaignView { id: string; priceSatang: number; goal: number; paid: number;
+  /** จำนวนที่ยังจองได้ ค่าว่างคือร้านไม่ได้จำกัด */
+  remaining: number | null;
+  closesAt: string; open: boolean; shop: { id: string; name: string }; leadDays: number;
   /** ผู้ที่เปิดดูเป็นร้านที่ผลิตงานนี้ จึงจองและรีวิวไม่ได้ */
   producing: boolean;
   /** คนดูเป็นทีมงาน จึงจองไม่ได้ */
@@ -365,9 +434,9 @@ export interface MyClips {
 }
 export interface PendingClip { id: string; videoUrl: string; caption: string; revision: number; designer: string; product: { name: string; slug: string } | null }
 export interface OrderView {
-  id: string; number: number; status: OrderStatus; quantity: number; size: string | null; variant: string | null; payMode: 'FULL' | 'DEPOSIT'; amountSatang: number; refundReason: string | null; refundRejection: string | null; reviewed: boolean; createdAt: string;
+  id: string; number: number; status: OrderStatus; quantity: number; size: string | null; variant: string | null; payMode: 'FULL' | 'DEPOSIT'; amountSatang: number; refundReason: string | null; refundRejection: string | null; refundKind: RefundKind | null; reviewed: boolean; createdAt: string;
   design: { slug: string; name: string; imageUrl: string; status: DesignStatus }; campaign: { goal: number; paid: number };
-  payment: { id: string; status: string; simulated: boolean } | null;
+  payment: { id: string; status: string; simulated: boolean; feeSatang: number | null; /** มีค่าระหว่างรอเงินคืนถึงผู้ซื้อ */ refundStatus: 'PENDING' | 'FAILED' | null; refundSatang: number | null } | null;
   shipment: Shipment | null;
 }
 export interface Shipment { carrier: string; trackingNumber: string; shippedAt: string }

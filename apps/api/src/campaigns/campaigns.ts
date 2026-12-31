@@ -6,7 +6,7 @@ import { PrismaService } from '../common/prisma.service.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { variantList } from '../designs/designs.service.js';
 import { shipmentOf } from '../orders/orders.js';
-import { lockCampaign, PaymentsService } from '../payments/payments.js';
+import { lockCampaign, notRefunding, paidUnits, PaymentsService } from '../payments/payments.js';
 
 const counted = [...COUNTED_ORDER_STATUSES], CLOSE_EVERY_MS = 60_000, SHIPMENTS_PER_PAGE = 20;
 /** รวมจำนวนแยกตามรูปแบบและไซซ์ เรียงตามลำดับรูปแบบของโพสต์ แล้วไซซ์จากเล็กไปใหญ่ สินค้าแบบเดียวไม่มีไซซ์ได้รายการว่าง */
@@ -31,13 +31,17 @@ export class CampaignsService implements OnApplicationBootstrap, OnModuleDestroy
   /** ปิดแคมเปญที่ถึงวันปิด และคืนเงินที่ค้างจากรอบก่อน งานที่พลาดไม่ขวางงานอื่น */
   async closeDue() {
     const due = await this.db.campaign.findMany({
-      where: { OR: [{ closedAt: null, closesAt: { lte: new Date() }, design: { status: 'PREORDER' } }, { design: { status: 'REFUNDED' }, orders: { some: { status: { in: counted } } } }] },
+      where: { OR: [{ closedAt: null, closesAt: { lte: new Date() }, design: { status: 'PREORDER' } }, { design: { status: 'REFUNDED' }, orders: { some: { status: { in: counted }, payment: { refundStatus: null } } } }] },
       select: { id: true }, orderBy: { closesAt: 'asc' },
     });
     for (const { id } of due) {
       try { const { status } = await this.close(id); this.log.log(`ปิดจอง ${id}: ${status}`); }
       // 409 คือทีมงานหรือ API อีกเครื่องปิดไปก่อนแล้ว
       catch (e) { if (!(e instanceof ConflictException)) this.log.error(`ปิดจอง ${id} ไม่สำเร็จ จะลองใหม่`, e); }
+    }
+    // เงินที่เข้าหลังปิดหรือเกินจำนวน แล้วรอบก่อนคืนไม่สำเร็จ
+    for (const { id } of await this.db.order.findMany({ where: { status: 'PAID', payment: { status: 'SUCCEEDED', refundSatang: { not: null }, refundStatus: null } }, select: { id: true } })) {
+      try { await this.payments.refund(id); } catch (e) { if (!(e instanceof ConflictException)) this.log.error(`คืนเงิน ${id} ไม่สำเร็จ จะลองใหม่`, e); }
     }
   }
 
@@ -47,7 +51,8 @@ export class CampaignsService implements OnApplicationBootstrap, OnModuleDestroy
     if (needsSize(quote.design.category) && !quote.design.sizes.length) throw new ConflictException('กำหนดไซซ์ก่อนเปิดจอง');
     if (closesAt <= new Date()) throw new BadRequestException('วันปิดจองต้องอยู่ในอนาคต');
     if (input.goal < quote.moq) throw new BadRequestException(`เป้าหมายต้องไม่ต่ำกว่าขั้นต่ำของร้าน (${quote.moq} ชิ้น)`);
-    if (input.priceSatang < quote.unitCostSatang) throw new BadRequestException('ราคาขายต่ำกว่าต้นทุนที่ร้านเสนอ');
+    if (quote.maxQty !== null && input.goal > quote.maxQty) throw new BadRequestException(`เป้าหมายต้องไม่เกินจำนวนที่ร้านรับผลิตได้ (${quote.maxQty} ชิ้น)`);
+    if (input.priceSatang < quote.unitCostSatang) throw new BadRequestException('ราคาขายต่ำกว่าราคาผลิตที่ร้านเสนอ');
     return this.db.$transaction(async (tx) => {
       const { count } = await tx.design.updateMany({ where: { id: quote.designId, status: 'PLANNING', moderation: 'APPROVED' }, data: { status: 'PREORDER' } });
       if (!count) throw new ConflictException('ผลงานต้องอยู่ในขั้นหาร้านผลิต');
@@ -63,7 +68,7 @@ export class CampaignsService implements OnApplicationBootstrap, OnModuleDestroy
       if (!c) throw new NotFoundException('ไม่พบแคมเปญนี้');
       if (c.design.status === 'REFUNDED') return 'REFUNDED' as const;
       if (c.closedAt || c.design.status !== 'PREORDER') throw new ConflictException('แคมเปญนี้ปิดรับจองแล้ว');
-      const paid = (await tx.order.aggregate({ where: { campaignId: id, status: { in: counted } }, _sum: { quantity: true } }))._sum.quantity ?? 0;
+      const paid = await paidUnits(tx, id);
       const next = paid >= c.goal ? ('PRODUCTION' as const) : ('REFUNDED' as const);
       await tx.campaign.update({ where: { id }, data: { closedAt: new Date() } });
       await tx.design.update({ where: { id: c.designId }, data: { status: next } });
@@ -71,7 +76,7 @@ export class CampaignsService implements OnApplicationBootstrap, OnModuleDestroy
     });
     if (status === 'REFUNDED') {
       let failed = 0;
-      for (const o of await this.db.order.findMany({ where: { campaignId: id, status: { in: counted } }, select: { id: true } })) {
+      for (const o of await this.db.order.findMany({ where: { campaignId: id, status: { in: counted }, payment: { refundStatus: null } }, select: { id: true } })) {
         try { await this.payments.refund(o.id); }
         // 409 คือรายการนี้ถูกคืนเงินไปแล้วระหว่างนั้น
         catch (e) { if (!(e instanceof ConflictException)) { failed++; this.log.error(`คืนเงิน ${o.id} ไม่สำเร็จ`, e); } }
@@ -83,7 +88,7 @@ export class CampaignsService implements OnApplicationBootstrap, OnModuleDestroy
 
   /** งานของร้านพร้อมจำนวนที่ต้องผลิต */
   async mine(user: Me) {
-    const rows = await this.db.campaign.findMany({ where: { shop: { ownerId: user.id } }, include: { design: { select: { slug: true, name: true, status: true, variants: variantList } }, orders: { where: { status: { in: counted } }, select: { quantity: true, size: true, variant: true, status: true, shippedAt: true } } }, orderBy: { createdAt: 'desc' } });
+    const rows = await this.db.campaign.findMany({ where: { shop: { ownerId: user.id } }, include: { design: { select: { slug: true, name: true, status: true, variants: variantList } }, orders: { where: { status: { in: counted }, ...notRefunding }, select: { quantity: true, size: true, variant: true, status: true, shippedAt: true } } }, orderBy: { createdAt: 'desc' } });
     return rows.map(({ design: { variants, ...design }, ...c }) => ({ id: c.id, goal: c.goal, paid: c.orders.reduce((n, o) => n + o.quantity, 0), options: byOption(c.orders, variants), toShip: c.orders.filter((o) => o.status === 'PAID').length, shipped: c.orders.filter((o) => o.status === 'PAID' && o.shippedAt).length, design }));
   }
 
@@ -93,8 +98,8 @@ export class CampaignsService implements OnApplicationBootstrap, OnModuleDestroy
     if (!c) throw new NotFoundException('ไม่พบงานนี้ในร้านของคุณ');
     const { variants, ...design } = c.design, { status } = design, active = status === 'PRODUCTION' || status === 'SHIPPING';
     if (!active && status !== 'COMPLETED') throw new ConflictException('ดูรายการจัดส่งได้หลังปิดจองและถึงเป้าแล้ว');
-    const where = { campaignId: id, status: { in: counted } };
-    const [groups, total, shipped] = await Promise.all([this.db.order.groupBy({ by: ['variant', 'size'], where, _sum: { quantity: true } }), this.db.order.count({ where: { campaignId: id, status: 'PAID' } }), this.db.order.count({ where: { campaignId: id, status: 'PAID', shippedAt: { not: null } } })]);
+    const where = { campaignId: id, status: { in: counted }, ...notRefunding };
+    const [groups, total, shipped] = await Promise.all([this.db.order.groupBy({ by: ['variant', 'size'], where, _sum: { quantity: true } }), this.db.order.count({ where: { ...where, status: 'PAID' } }), this.db.order.count({ where: { ...where, status: 'PAID', shippedAt: { not: null } } })]);
     const pages = Math.max(1, Math.ceil((await this.db.order.count({ where })) / SHIPMENTS_PER_PAGE)), page = Math.min(requested, pages);
     const rows = await this.db.order.findMany({ where, include: { buyer: { select: { name: true } } }, orderBy: [{ shippedAt: { sort: 'asc', nulls: 'first' } }, { number: 'asc' }], skip: (page - 1) * SHIPMENTS_PER_PAGE, take: SHIPMENTS_PER_PAGE });
     return { design, page, pages, total, shipped, options: byOption(groups.map((g) => ({ variant: g.variant, size: g.size, quantity: g._sum.quantity ?? 0 })), variants), items: rows.map((o) => ({ id: o.id, number: o.number, buyer: o.buyer.name, quantity: o.quantity, size: o.size, variant: o.variant, payMode: o.payMode, address: active ? o.address : null, refundRequested: o.status === 'REFUND_REQUESTED', shipment: shipmentOf(o) })) };
@@ -109,7 +114,7 @@ export class CampaignsService implements OnApplicationBootstrap, OnModuleDestroy
     return this.db.$transaction(async (tx) => {
       await lockCampaign(tx, id);
       if (next === 'COMPLETED') {
-        const unshipped = (status: 'PAID' | 'REFUND_REQUESTED') => tx.order.count({ where: { campaignId: id, status, shippedAt: null } });
+        const unshipped = (status: 'PAID' | 'REFUND_REQUESTED') => tx.order.count({ where: { campaignId: id, status, shippedAt: null, ...notRefunding } });
         const missing = await unshipped('PAID'), waiting = await unshipped('REFUND_REQUESTED');
         if (missing) throw new ConflictException(`ยังไม่ได้ใส่เลขพัสดุอีก ${missing} คำสั่งซื้อ`);
         // ถ้าปิดงานไปก่อนแล้วทีมงานไม่อนุมัติคืนเงิน ร้านจะส่งของให้ไม่ได้

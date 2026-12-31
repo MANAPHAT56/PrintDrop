@@ -43,6 +43,14 @@ enum OrderStatus {
   REFUNDED
 }
 
+enum RefundKind {
+  /// ของผิด ชำรุด หรือร้านไม่ส่ง คืนเต็ม
+  PROBLEM
+  /// เปลี่ยนใจก่อนเริ่มผลิต หักค่ารับชำระเงิน
+  BEFORE_PRODUCTION
+  /// เปลี่ยนใจหลังเริ่มผลิต ทีมงานเลือกยอดคืน
+  AFTER_PRODUCTION
+}
 enum PayMode {
   FULL
   DEPOSIT
@@ -58,6 +66,12 @@ enum PaymentStatus {
   SUCCEEDED
   FAILED
   REFUNDED
+}
+
+/// สั่งคืนแล้วแต่เงินยังไม่ถึงผู้ซื้อ หรือผู้ให้บริการคืนไม่สำเร็จ
+enum RefundStatus {
+  PENDING
+  FAILED
 }
 
 enum ReportOutcome {
@@ -94,6 +108,7 @@ model User {
   partnerships         PartnershipEvent[]
   premiumRequests      PremiumRequest[]
   privateFiles         PrivateFile[]
+  hireJobs             HireJob[]
   clips                Clip[]
   clipLikes            ClipLike[]
   productionAgreements ProductionAgreement[]
@@ -155,6 +170,7 @@ model Shop {
   premiumPosts         PremiumPost[]
   premiumTemplate      PremiumTemplate?
   premiumRequests      PremiumRequest[]
+  hireOffers           HireOffer[]
   contactClicks        ShopContactClick[]
   productionAgreements ProductionAgreement[]
   productionDownloads  ProductionDownload[]
@@ -358,6 +374,8 @@ model Quote {
   shopId         String    @db.Uuid
   unitCostSatang Int
   moq            Int
+  /// จำนวนสูงสุดที่ร้านรับผลิตได้ ครบแล้วปิดจอง ค่าว่างคือไม่จำกัด (ใบเสนอราคาเก่า)
+  maxQty         Int?
   leadDays       Int
   terms          String
   createdAt      DateTime  @default(now())
@@ -404,6 +422,8 @@ model Order {
   address         String
   status          OrderStatus @default(PENDING_PAYMENT)
   refundReason    String?
+  /// ระบบกำหนดจากเหตุผลและขั้นของงานตอนยื่นคำขอ
+  refundKind      RefundKind?
   /// เหตุผลที่ทีมงานไม่อนุมัติคำขอล่าสุด
   refundRejection String?
   carrier         String?
@@ -428,6 +448,12 @@ model Payment {
   method       PayMethod
   amountSatang Int
   status       PaymentStatus @default(PENDING)
+  /// ค่ารับชำระเงินที่ผู้ให้บริการหักจริง ค่าว่างคือรายการเก่าที่ไม่เคยแจ้งกติกา ต้องคืนเต็ม
+  feeSatang    Int?
+  /// ยอดที่ตัดสินใจคืน บันทึกก่อนสั่งคืน เพื่อให้เรียกซ้ำด้วยยอดเดิม
+  refundSatang Int?
+  /// มีค่าเฉพาะระหว่างรอเงินคืนถึงผู้ซื้อ ผลสุดท้ายมาทาง webhook
+  refundStatus RefundStatus?
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   order        Order         @relation(fields: [orderId], references: [id])
@@ -522,6 +548,7 @@ model PrivateFile {
   requestId     String?         @db.Uuid
   designId      String?         @db.Uuid
   premiumPostId String?         @db.Uuid
+  hireJobId     String?         @db.Uuid
   key           String
   name          String
   createdAt     DateTime        @default(now())
@@ -530,10 +557,88 @@ model PrivateFile {
 
   design      Design?      @relation(fields: [designId], references: [id])
   premiumPost PremiumPost? @relation(fields: [premiumPostId], references: [id])
+  hireJob     HireJob?     @relation(fields: [hireJobId], references: [id])
 
   @@index([ownerId, requestId])
   @@index([designId])
   @@index([premiumPostId])
+  @@index([hireJobId])
+}
+
+enum HireStatus {
+  OPEN
+  CHOSEN
+  CLOSED
+}
+
+/// งานจ้างผลิต ไม่ใช่คำสั่งซื้อ ไม่นับเป็นยอดจอง และไม่มีการรับเงินในระบบ
+model HireJob {
+  id              String        @id @default(uuid()) @db.Uuid
+  number          Int           @unique @default(autoincrement())
+  ownerId         String        @db.Uuid
+  title           String
+  description     String
+  category        String
+  quantity        Int
+  neededBy        DateTime      @db.Date
+  /// งบรวมทั้งงาน ค่าว่างคือไม่ระบุ
+  budgetSatang    Int?
+  /// ร้านเห็นหลังถูกเลือกเท่านั้น
+  contact         String
+  moderation      Moderation    @default(PENDING)
+  /// เพิ่มทุกครั้งที่เจ้าของแก้โพสต์
+  revision        Int           @default(0)
+  rejection       String?
+  status          HireStatus    @default(OPEN)
+  /// ปิดรับราคา ตั้งตอนทีมงานอนุมัติ
+  closesAt        DateTime?
+  chosenOfferId   String?       @unique @db.Uuid
+  /// สำเนาข้อตกลงการใช้ไฟล์ที่ร้านซึ่งถูกเลือกยอมรับ
+  terms           String?
+  termsAcceptedAt DateTime?
+  createdAt       DateTime      @default(now())
+  owner           User          @relation(fields: [ownerId], references: [id])
+  chosenOffer     HireOffer?    @relation("chosen", fields: [chosenOfferId], references: [id])
+  offers          HireOffer[]   @relation("offers")
+  images          PrivateFile[]
+  files           HireFile[]
+
+  @@index([ownerId, createdAt])
+  @@index([status, moderation, closesAt])
+}
+
+model HireOffer {
+  id          String   @id @default(uuid()) @db.Uuid
+  jobId       String   @db.Uuid
+  shopId      String   @db.Uuid
+  totalSatang Int
+  leadDays    Int
+  message     String
+  /// เพิ่มทุกครั้งที่ร้านแก้ราคา กันลูกค้าเลือกราคาที่เพิ่งเปลี่ยน
+  revision    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  job         HireJob  @relation("offers", fields: [jobId], references: [id])
+  shop        Shop     @relation(fields: [shopId], references: [id])
+  chosenFor   HireJob? @relation("chosen")
+
+  @@unique([jobId, shopId])
+  @@index([shopId, createdAt])
+}
+
+/// ไฟล์พิมพ์ของงานจ้างผลิต เปิดได้เฉพาะเจ้าของกับร้านที่ถูกเลือก
+model HireFile {
+  id           String    @id @default(uuid()) @db.Uuid
+  jobId        String    @db.Uuid
+  key          String
+  name         String
+  size         Int
+  createdAt    DateTime  @default(now())
+  /// ร้านโหลดครั้งแรกเมื่อไร
+  downloadedAt DateTime?
+  job          HireJob   @relation(fields: [jobId], references: [id])
+
+  @@index([jobId])
 }
 
 /// นับการกดช่องทางติดต่อ ไม่เก็บว่าใครกด

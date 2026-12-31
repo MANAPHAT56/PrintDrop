@@ -19,7 +19,7 @@ export function ProductionPanel({ designId, v }: { designId: string; v: Producti
         : <p className="mb-5">{v.owner ? 'ยังไม่มีไฟล์ ร้านต้องใช้ไฟล์นี้พิมพ์ตัวอย่างและผลิตจริง' : 'ดีไซเนอร์ยังไม่ได้ใส่ไฟล์'}</p>}
       {!v.owner && (v.acceptedAt ? <p className="text-sm text-gray">ยอมรับข้อตกลงเมื่อ {thaiDateTime(v.acceptedAt)}: {PRODUCTION_TERMS} ดีไซเนอร์เห็นประวัติการโหลดของร้าน</p>
         : <ActionForm action={acceptProduction} fields={{ id: designId, terms: PRODUCTION_TERMS }} submit="ยอมรับและเปิดไฟล์"><label className="flex items-baseline gap-3"><input type="checkbox" required />{PRODUCTION_TERMS}</label><p className="text-sm text-gray">ยอมรับครั้งเดียวต่อหนึ่งงาน ดีไซเนอร์จะเห็นว่าร้านโหลดไฟล์ไหนเมื่อไร</p></ActionForm>)}
-      {v.editable && <ProductionUpload designId={designId} count={v.files.length} />}
+      {v.editable && <ProductionUpload url={`/production/upload/${designId}`} count={v.files.length} />}
       {v.owner && <>
         <h3 className="mb-2 mt-6">ร้านที่โหลดได้</h3>
         {v.shops.length ? <ul className="divide-y divide-line">{v.shops.map((s) => <li key={s.quoteId} className="flex flex-wrap items-center gap-3 py-3"><span className="min-w-40 flex-1"><b>{s.shop.name}</b><br /><small className="text-gray">{s.acceptedAt ? `ยอมรับข้อตกลงเมื่อ ${thaiDateTime(s.acceptedAt)}` : 'ยังไม่ได้ยอมรับข้อตกลง'}</small></span><Badge tone={s.open ? 'ok' : 'warn'}>{s.open ? 'โหลดได้' : 'โหลดไม่ได้'}</Badge>

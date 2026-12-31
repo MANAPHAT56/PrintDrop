@@ -36,6 +36,10 @@ services:
       DATABASE_URL: ${DATABASE_URL:?ตั้งค่า DATABASE_URL ใน docker/.env}
       SUPABASE_URL: ${SUPABASE_URL:?ตั้งค่า SUPABASE_URL ใน docker/.env}
       ENABLE_PREMIUM: ${ENABLE_PREMIUM:-false}
+      ENABLE_HIRE: ${ENABLE_HIRE:-false}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      SITE_URL: ${SITE_URL:?ตั้งค่า SITE_URL ใน docker/.env}
     volumes: [uploads:/data/uploads]
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
@@ -53,7 +57,11 @@ services:
     security_opt: ["no-new-privileges:true"]
     environment:
       API_URL: http://api:4000
+      SUPABASE_URL: ${SUPABASE_URL:?ตั้งค่า SUPABASE_URL ใน docker/.env}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:?ตั้งค่า SUPABASE_PUBLISHABLE_KEY ใน docker/.env}
+      SITE_URL: ${SITE_URL:?ตั้งค่า SITE_URL ใน docker/.env}
       ENABLE_PREMIUM: ${ENABLE_PREMIUM:-false}
+      ENABLE_HIRE: ${ENABLE_HIRE:-false}
     ports: ["${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:3100"]
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:3100/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]

@@ -10,9 +10,12 @@ import { DesignsController } from './designs/designs.controller.js';
 import { DesignsService } from './designs/designs.service.js';
 import { Attachments, AttachmentsController } from './files/attachments.js';
 import { FilesController, ImageStorage, PrivateStorage } from './files/files.js';
+import { HireController } from './hire/hire.controller.js';
+import { HireService } from './hire/hire.service.js';
 import { OrdersController, OrdersService } from './orders/orders.js';
 import { PaymentsController, PaymentsService } from './payments/payments.js';
 import { DisabledPaymentProvider, MockPaymentProvider, PAYMENT_PROVIDER } from './payments/provider.js';
+import { StripePaymentProvider } from './payments/stripe.js';
 import { PremiumController } from './premium/premium.controller.js';
 import { PremiumService } from './premium/premium.service.js';
 import { ProductionController, ProductionService } from './production/production.js';
@@ -28,19 +31,19 @@ export class CoreModule {
 }
 @Module({ controllers: [AuthController], providers: [AuthService, { provide: APP_GUARD, useClass: AuthGuard }] })
 export class AuthModule {}
-@Module({ controllers: [FilesController, AttachmentsController], providers: [ImageStorage, PrivateStorage, Attachments], exports: [ImageStorage, Attachments] })
+@Module({ controllers: [FilesController, AttachmentsController], providers: [ImageStorage, PrivateStorage, Attachments], exports: [ImageStorage, PrivateStorage, Attachments] })
 export class FilesModule {}
 @Module({ imports: [FilesModule], controllers: [DesignsController], providers: [DesignsService], exports: [DesignsService] })
 export class DesignsModule {}
 @Module({ imports: [DesignsModule], controllers: [ClipsController], providers: [ClipsService, VideoStorage] })
 export class ClipsModule {}
-@Module({ controllers: [ProductionController], providers: [ProductionService, ProductionStorage] })
+@Module({ controllers: [ProductionController], providers: [ProductionService, ProductionStorage], exports: [ProductionStorage] })
 export class ProductionModule {}
 @Module({ controllers: [ShopsController], providers: [ShopsService] })
 export class ShopsModule {}
 @Module({
   controllers: [PaymentsController], exports: [PaymentsService],
-  providers: [PaymentsService, { provide: PAYMENT_PROVIDER, inject: [CONFIG], useFactory: (c: Config) => (c.mockPayments ? new MockPaymentProvider() : new DisabledPaymentProvider()) }],
+  providers: [PaymentsService, { provide: PAYMENT_PROVIDER, inject: [CONFIG], useFactory: (c: Config) => (c.stripe ? new StripePaymentProvider(c.stripe) : c.mockPayments ? new MockPaymentProvider() : new DisabledPaymentProvider()) }],
 })
 export class PaymentsModule {}
 @Module({ imports: [PaymentsModule], controllers: [CampaignsController], providers: [CampaignsService] })
@@ -53,8 +56,10 @@ export class ReviewsModule {}
 export class ReportsModule {}
 @Module({ imports: [FilesModule], controllers: [PremiumController], providers: [PremiumService] })
 export class PremiumModule {}
+@Module({ imports: [FilesModule, ProductionModule], controllers: [HireController], providers: [HireService] })
+export class HireModule {}
 
 @Module({})
 export class AppModule {
-  static with(config: Config): DynamicModule { return { module: AppModule, imports: [CoreModule.with(config), AuthModule, FilesModule, DesignsModule, ClipsModule, ProductionModule, ShopsModule, PaymentsModule, CampaignsModule, OrdersModule, ReviewsModule, ReportsModule, ...(config.premium ? [PremiumModule] : [])] }; }
+  static with(config: Config): DynamicModule { return { module: AppModule, imports: [CoreModule.with(config), AuthModule, FilesModule, DesignsModule, ClipsModule, ProductionModule, ShopsModule, PaymentsModule, CampaignsModule, OrdersModule, ReviewsModule, ReportsModule, ...(config.premium ? [PremiumModule] : []), ...(config.hire ? [HireModule] : [])] }; }
 }

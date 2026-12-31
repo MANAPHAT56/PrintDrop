@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { loadConfig } from '../src/config.js';
-import { earnedTrophies } from '@printdrop/shared';
+import { designerShare, earnedTrophies, paymentFee, platformFee } from '@printdrop/shared';
 import { DEMO, demoId } from '../src/seed.js';
 import { start } from './harness.js';
 
@@ -13,7 +13,7 @@ const order = async (as: string, campaignId: string, extra = {}) => (await t.cal
 const pay = (as: string, paymentId: string, outcome = 'SUCCEEDED') => t.call(as, 'POST', `/payments/${paymentId}/simulate`, { outcome });
 
 /** พาผลงานใหม่ของ Mali ไปถึงขั้นเปิดจอง */
-async function openCampaign(goal: number) {
+async function openCampaign(goal: number, maxQty = 1000) {
   const form = new FormData();
   form.set('image', new Blob([Buffer.from('89504e470d0a1a0a00', 'hex')]), 'a.png');
   const { imageKey } = (await t.call(DEMO.mali, 'POST', '/files/images', form)).body;
@@ -22,13 +22,20 @@ async function openCampaign(goal: number) {
   assert.equal((await t.call(DEMO.admin, 'POST', `/designs/${d.id}/moderate`, { approve: true, revision: 0 })).status, 204);
   await t.call(DEMO.mali, 'POST', `/designs/${d.id}/advance`);
   assert.equal((await t.call(DEMO.mali, 'POST', `/designs/${d.id}/advance`)).status, 409);
-  const q = (await t.call(DEMO.layerlab, 'POST', `/designs/${d.id}/quotes`, { unitCostSatang: 42000, moq: 1, leadDays: 30, terms: 'x' })).body;
+  const q = (await t.call(DEMO.layerlab, 'POST', `/designs/${d.id}/quotes`, { unitCostSatang: 42000, moq: 1, maxQty, leadDays: 30, terms: 'x' })).body;
   const input = { quoteId: q.id, priceSatang: 89001, goal, closesAt: new Date(Date.now() + 86400000).toISOString(), sampleConfirmed: true };
   assert.equal((await t.call(DEMO.ton, 'POST', '/campaigns', input)).status, 404, 'ดีไซเนอร์คนอื่นเปิดจองแทนไม่ได้');
+  assert.equal((await t.call(DEMO.mali, 'POST', '/campaigns', { ...input, priceSatang: 41999 })).status, 400, 'ขายต่ำกว่าราคาผลิตไม่ได้');
   const c = await t.call(DEMO.mali, 'POST', '/campaigns', input);
   assert.equal(c.status, 201);
   return { ...d, campaignId: c.body.id as string };
 }
+
+test('ส่วนต่างเป็นของดีไซเนอร์: ราคาขาย − ราคาผลิต − ส่วนแบ่งแพลตฟอร์ม', () => {
+  assert.deepEqual([platformFee(59000), designerShare(59000, 25000)], [5900, 28100]);
+  assert.equal(designerShare(45000, 42000), -1500, 'ขายสูงกว่าราคาผลิตนิดเดียวยังขาดทุน');
+  assert.equal(platformFee(89001), 8900, 'ผลลัพธ์เป็นสตางค์จำนวนเต็ม');
+});
 
 test('production ไม่ยอมใช้ login หรือการจ่ายเงินจำลอง', () => {
   const env = { DATABASE_URL: 'x', NODE_ENV: 'production', SUPABASE_URL: 'https://a.supabase.co' };
@@ -83,12 +90,13 @@ test('จ่ายไม่สำเร็จไม่นับยอด จ่�
   assert.equal(await paid(), 0, 'รอชำระเงินยังไม่นับ');
   await pay(DEMO.ploy, bad.paymentId, 'FAILED'); await pay(DEMO.ploy, bad.paymentId);
   assert.equal(await paid(), 0, 'รายการที่ไม่สำเร็จแล้วเปลี่ยนกลับไม่ได้');
-  const good = (await order(DEMO.ploy, d.campaignId, { payMode: 'DEPOSIT', quantity: 2, amountSatang: 1 })).body;
+  assert.equal((await order(DEMO.ploy, d.campaignId, { payMode: 'DEPOSIT' })).status, 400, 'รอบทดลองยังไม่รับมัดจำ');
+  const good = (await order(DEMO.ploy, d.campaignId, { quantity: 2, amountSatang: 1 })).body;
   assert.equal((await t.call(demoId(101), 'GET', `/orders/${good.id}`)).status, 404, 'คนอื่นดูคำสั่งซื้อไม่ได้');
   assert.equal((await pay(demoId(101), good.paymentId)).status, 404);
   await Promise.all([pay(DEMO.ploy, good.paymentId), pay(DEMO.ploy, good.paymentId)]);
   assert.equal(await paid(), 2);
-  assert.equal((await t.call(DEMO.ploy, 'GET', `/orders/${good.id}`)).body.amountSatang, 89001, 'มัดจำ 50% คำนวณที่ API');
+  assert.equal((await t.call(DEMO.ploy, 'GET', `/orders/${good.id}`)).body.amountSatang, 178002, 'ยอดเงินคำนวณที่ API');
   // ครบเป้า → ผลิต → ส่ง → รีวิวได้ครั้งเดียว
   const review = { designScore: 5, shopScore: 4, text: 'ดี' };
   assert.equal((await t.call(DEMO.ploy, 'POST', `/orders/${good.id}/review`, review)).status, 409, 'ยังไม่ส่งมอบรีวิวไม่ได้');
@@ -114,6 +122,73 @@ test('ไม่ถึงเป้าคืนเงินทุกคน แล�
   assert.equal((await t.call(DEMO.admin, 'POST', `/campaigns/${d.campaignId}/close`)).status, 200, 'เรียกซ้ำได้');
 });
 
+test('กติกาคืนเงิน: หักค่ารับชำระเงินเฉพาะเมื่อเปลี่ยนใจ นอกนั้นคืนเต็ม', async () => {
+  assert.deepEqual([paymentFee(59000, 'PROMPTPAY'), paymentFee(59000, 'CARD')], [1042, 2304]);
+  const full = 89001, fee = paymentFee(full, 'CARD');
+  const buy = async (who: string, campaignId: string) => { const o = (await order(who, campaignId)).body; await pay(who, o.paymentId); return o.id as string; };
+  const ask = (who: string, id: string, cause?: string) => t.call(who, 'POST', `/orders/${id}/refund-request`, { cause, reason: 'ทดสอบ' });
+  const approve = async (id: string, body = {}) => (await t.call(DEMO.admin, 'POST', `/orders/${id}/refund`, body)).status;
+  const view = async (who: string, id: string) => { const v = (await t.call(who, 'GET', `/orders/${id}`)).body; return [v.status, v.refundKind, v.payment.feeSatang, v.payment.refundSatang]; };
+  const d = await openCampaign(3), [b1, b2, b3, b4, b5, b6] = [101, 102, 103, 104, 105, 106].map(demoId) as [string, string, string, string, string, string];
+  const early = await buy(b1, d.campaignId), broken = await buy(b2, d.campaignId), pending = await buy(b3, d.campaignId), lateFull = await buy(b4, d.campaignId), lateFee = await buy(b5, d.campaignId), old = await buy(b6, d.campaignId);
+  assert.equal((await ask(b1, early)).status, 400, 'ต้องบอกว่าเปลี่ยนใจหรือมีปัญหา');
+  assert.equal((await ask(b2, early, 'PROBLEM')).status, 409, 'ขอแทนคนอื่นไม่ได้');
+  await ask(b1, early, 'CHANGED_MIND');
+  assert.deepEqual(await view(b1, early), ['REFUND_REQUESTED', 'BEFORE_PRODUCTION', fee, null]);
+  assert.equal(await approve(early, { deductFee: false }), 204);
+  assert.deepEqual(await view(b1, early), ['REFUNDED', 'BEFORE_PRODUCTION', fee, full - fee], 'ก่อนผลิตใช้กติกาที่แจ้งไว้เสมอ');
+  assert.equal(await approve(pending), 409, 'ไม่มีคำขอ อนุมัติไม่ได้');
+  await ask(b3, pending, 'CHANGED_MIND');
+  await t.db.payment.update({ where: { orderId: old }, data: { feeSatang: null } }); await ask(b6, old, 'CHANGED_MIND');
+  assert.equal(await approve(old), 204); assert.equal((await view(b6, old))[3], full, 'รายการเก่าที่ไม่เคยแจ้งกติกาคืนเต็ม');
+  assert.deepEqual((await t.call(DEMO.admin, 'POST', `/campaigns/${d.campaignId}/close`)).body, { status: 'PRODUCTION' });
+  await ask(b2, broken, 'PROBLEM'); assert.equal(await approve(broken, { deductFee: true }), 204);
+  assert.deepEqual(await view(b2, broken), ['REFUNDED', 'PROBLEM', fee, full], 'ของมีปัญหาคืนเต็มเสมอ');
+  assert.equal(await approve(pending), 204); assert.equal((await view(b3, pending))[3], full - fee, 'ยึดขั้นของงานตอนยื่นคำขอ');
+  await ask(b4, lateFull, 'CHANGED_MIND'); await ask(b5, lateFee, 'CHANGED_MIND');
+  assert.equal(await approve(lateFull), 400, 'หลังเริ่มผลิตทีมงานต้องเลือกยอด');
+  assert.equal(await approve(lateFull, { deductFee: false }), 204); assert.equal(await approve(lateFee, { deductFee: true }), 204);
+  assert.deepEqual([(await view(b4, lateFull))[3], (await view(b5, lateFee))[3]], [full, full - fee]);
+});
+
+test('ไม่ถึงเป้าคืนเต็ม แม้ผู้ซื้อยื่นเปลี่ยนใจค้างไว้', async () => {
+  const d = await openCampaign(5), o = (await order(DEMO.ploy, d.campaignId)).body;
+  await pay(DEMO.ploy, o.paymentId); await t.call(DEMO.ploy, 'POST', `/orders/${o.id}/refund-request`, { cause: 'CHANGED_MIND', reason: 'เปลี่ยนใจ' });
+  await t.call(DEMO.admin, 'POST', `/campaigns/${d.campaignId}/close`);
+  const v = (await t.call(DEMO.ploy, 'GET', `/orders/${o.id}`)).body; assert.deepEqual([v.status, v.payment.refundSatang], ['REFUNDED', 89001]);
+});
+
+test('จองเกินเป้าได้จนครบจำนวนที่ร้านรับ แล้วปิดจองและเริ่มผลิตทันที', async () => {
+  const c = await openCampaign(1, 3), book = async (as: string, quantity = 1) => (await order(as, c.campaignId, { quantity })).body;
+  const first = await book(DEMO.ploy);
+  await pay(DEMO.ploy, first.paymentId);
+  let d = await detail(c.slug);
+  assert.deepEqual([d.status, d.campaign.open, d.campaign.paid, d.campaign.remaining], ['PREORDER', true, 1, 2], 'ถึงเป้าแล้วยังจองต่อได้');
+  const over = await order(DEMO.ton, c.campaignId, { quantity: 3 });
+  assert.equal(over.status, 409); assert.match(over.body.message, /จองได้อีก 2 ชิ้น/);
+  // สองคนค้างจ่ายพร้อมกัน รวมแล้วเกินจำนวนที่เหลือ
+  const a = await book(DEMO.ploy, 2), b = await book(DEMO.ton, 2);
+  await Promise.all([pay(DEMO.ploy, a.paymentId), pay(DEMO.ton, b.paymentId)]);
+  const rows = await t.db.order.findMany({ where: { id: { in: [a.id, b.id] } }, include: { payment: true } });
+  assert.deepEqual(rows.map((r) => r.status).sort(), ['PAID', 'REFUNDED'], 'ได้ของคนเดียว อีกคนได้เงินคืน');
+  const back = rows.find((r) => r.status === 'REFUNDED')!;
+  assert.equal(back.payment!.refundSatang, back.amountSatang, 'คืนเต็ม ไม่หักค่ารับชำระเงิน');
+  d = await detail(c.slug);
+  assert.deepEqual([d.status, d.campaign.open, d.campaign.paid, d.campaign.remaining], ['PRODUCTION', false, 3, 0]);
+  assert.equal((await order(DEMO.ton, c.campaignId)).status, 409, 'ปิดแล้วจองไม่ได้');
+});
+
+test('จำนวนสูงสุดของร้าน: ไม่ต่ำกว่าขั้นต่ำ เป้าไม่เกิน และเงินเกินที่คืนไม่สำเร็จถูกคืนรอบถัดไป', async () => {
+  await assert.rejects(openCampaign(4, 3), 'เป้าเกินจำนวนที่ร้านรับได้');
+  const planning = await t.db.design.findFirstOrThrow({ where: { status: 'PLANNING' } });
+  assert.equal((await t.call(DEMO.printhouse, 'POST', `/designs/${planning.id}/quotes`, { unitCostSatang: 100, moq: 5, maxQty: 4, leadDays: 5, terms: 'x' })).status, 400);
+  const c = await openCampaign(1), o = (await order(DEMO.ploy, c.campaignId)).body;
+  await pay(DEMO.ploy, o.paymentId);
+  await t.db.payment.update({ where: { id: o.paymentId }, data: { refundSatang: 89001 } });
+  await t.campaigns.closeDue();
+  assert.equal((await t.db.order.findUniqueOrThrow({ where: { id: o.id } })).status, 'REFUNDED');
+});
+
 test('ปิดรับจองพร้อมกับจ่ายเงิน ผลต้องไม่ขัดกัน', async () => {
   const d = await openCampaign(1), o = (await order(DEMO.ploy, d.campaignId)).body;
   const [closed] = await Promise.all([t.call(DEMO.admin, 'POST', `/campaigns/${d.campaignId}/close`), pay(DEMO.ploy, o.paymentId)]);
@@ -123,7 +198,7 @@ test('ปิดรับจองพร้อมกับจ่ายเงิ�
 test('ขอคืนเงิน: ทีมงานอนุมัติ แล้วยอดจองลดลง คืนซ้ำไม่ได้', async () => {
   const d = await openCampaign(5), o = (await order(DEMO.ploy, d.campaignId)).body;
   await pay(DEMO.ploy, o.paymentId);
-  assert.equal((await t.call(DEMO.ploy, 'POST', `/orders/${o.id}/refund-request`, { reason: 'เปลี่ยนใจ' })).status, 204);
+  assert.equal((await t.call(DEMO.ploy, 'POST', `/orders/${o.id}/refund-request`, { cause: 'CHANGED_MIND', reason: 'เปลี่ยนใจ' })).status, 204);
   assert.equal((await t.call(DEMO.ploy, 'POST', `/orders/${o.id}/refund`)).status, 403);
   assert.equal((await t.call(DEMO.admin, 'POST', `/orders/${o.id}/refund`)).status, 204);
   assert.equal((await t.call(DEMO.admin, 'POST', `/orders/${o.id}/refund`)).status, 409);
@@ -242,7 +317,7 @@ test('แก้โพสต์: ต้องตรวจใหม่ ทีม�
 
 test('แก้ไม่ได้หลังมีใบเสนอราคา ลบได้จนกว่าจะเปิดจอง', async () => {
   const d = await newDesign(DEMO.fah, 2, { status: 'PLANNING' }), url = `/designs/${d.id}`;
-  assert.equal((await t.call(DEMO.printhouse, 'POST', `${url}/quotes`, { unitCostSatang: 100, moq: 1, leadDays: 5, terms: 'x' })).status, 201);
+  assert.equal((await t.call(DEMO.printhouse, 'POST', `${url}/quotes`, { unitCostSatang: 100, moq: 1, maxQty: 1000, leadDays: 5, terms: 'x' })).status, 201);
   assert.equal((await t.call(DEMO.fah, 'PUT', url, edited)).status, 409);
   assert.equal((await t.call(DEMO.fah, 'DELETE', url)).status, 204);
   for (const as of [null, DEMO.fah, DEMO.admin]) assert.equal((await t.call(as, 'GET', `/designs/${d.slug}`)).status, 404);
@@ -282,13 +357,13 @@ test('ร้านสนใจผลิต: แยกจากสนใจซื
 
   await t.call(DEMO.fah, 'POST', `${url}/advance`);
   assert.equal((await press(DEMO.layerlab)).status, 409, 'ขั้นหาร้านผลิตต้องเสนอราคา');
-  assert.equal((await t.call(DEMO.printhouse, 'POST', `${url}/quotes`, { unitCostSatang: 100, moq: 1, leadDays: 5, terms: 'x' })).status, 201);
+  assert.equal((await t.call(DEMO.printhouse, 'POST', `${url}/quotes`, { unitCostSatang: 100, moq: 1, maxQty: 1000, leadDays: 5, terms: 'x' })).status, 201);
   assert.equal((await mine()).interestedShops[0].quoted, true);
   assert.deepEqual((await detail(d.slug, DEMO.printhouse)).viewerShop, { verified: true, makes: true, interested: true, quoted: true, files: false });
 });
 
 test('ร้านยื่นหลังเปิดจองไม่ได้ และร้านที่ยังไม่ยืนยันใช้ไม่ได้', async () => {
-  const open = await detail('cat-pilot'), quote = { unitCostSatang: 100, moq: 1, leadDays: 5, terms: 'x' };
+  const open = await detail('cat-pilot'), quote = { unitCostSatang: 100, moq: 1, maxQty: 1000, leadDays: 5, terms: 'x' };
   assert.equal((await t.call(DEMO.printhouse, 'PUT', `/designs/${open.id}/production-interest`)).status, 409);
   assert.equal((await t.call(DEMO.printhouse, 'POST', `/designs/${open.id}/quotes`, quote)).status, 409);
   const hidden = await newDesign(DEMO.fah, 4, { moderation: 'PENDING' });
@@ -322,7 +397,7 @@ test('จัดส่ง: เฉพาะร้านเจ้าของงา
   await t.call(DEMO.admin, 'POST', `/campaigns/${d.campaignId}/close`);
   for (const [as, code] of [[null, 401], [DEMO.ploy, 403], [DEMO.mali, 403], [DEMO.printhouse, 404]] as const) { assert.equal((await list(as)).status, code); assert.equal((await ship(a.id, as)).status, code); }
   assert.equal((await ship(a.id)).status, 409, 'ยังไม่เริ่มจัดส่งใส่เลขพัสดุไม่ได้');
-  await t.call(demoId(102), 'POST', `/orders/${c.id}/refund-request`, { reason: 'เปลี่ยนใจ' });
+  await t.call(demoId(102), 'POST', `/orders/${c.id}/refund-request`, { cause: 'CHANGED_MIND', reason: 'เปลี่ยนใจ' });
   await advance();
   const v = (await list()).body;
   assert.deepEqual([v.total, v.shipped, v.items.length, v.items[0].address], [2, 0, 3, 'บ้านพลอย']);
@@ -341,7 +416,7 @@ test('จัดส่ง: เฉพาะร้านเจ้าของงา
   assert.equal((await reject(DEMO.admin, ' ')).status, 400, 'ต้องบอกเหตุผล');
   assert.equal((await reject(DEMO.admin)).status, 204); assert.equal((await reject(DEMO.admin)).status, 409);
   let o = await buyerView(); assert.deepEqual([o.status, o.refundRejection, o.payment.status], ['PAID', 'เริ่มผลิตแล้ว', 'SUCCEEDED']);
-  assert.equal((await t.call(demoId(102), 'POST', `/orders/${c.id}/refund-request`, { reason: 'ขออีกครั้ง' })).status, 204);
+  assert.equal((await t.call(demoId(102), 'POST', `/orders/${c.id}/refund-request`, { cause: 'CHANGED_MIND', reason: 'ขออีกครั้ง' })).status, 204);
   o = await buyerView(); assert.deepEqual([o.status, o.refundRejection], ['REFUND_REQUESTED', null], 'ขอใหม่ต้องไม่ค้างผลเดิม');
   await reject(DEMO.admin);
   assert.equal((await ship(c.id)).status, 204, 'ไม่อนุมัติแล้วร้านส่งต่อได้');
@@ -543,7 +618,7 @@ test('แกลเลอรี่งานที่ทำร่วมกัน: 
 
 test('หมวดเสื้อผ้า: ร้านเสนอราคาได้เฉพาะหมวดที่ผลิตได้ และถอนประเภทที่มีงานค้างไม่ได้', async () => {
   const make = (category: string, slug: string) => t.db.design.create({ data: { slug, name: slug, designerId: DEMO.mali, category, sizes: category === 'เสื้อผ้า' ? ['M'] : [], status: 'PLANNING', moderation: 'APPROVED', description: 'ทดสอบ', imageUrl: '/art/cat.jpg' } });
-  const shirt = await make('เสื้อผ้า', 'test-shirt'), figure = await make('ฟิกเกอร์', 'test-figure'), quote = (as: string, id: string) => t.call(as, 'POST', `/designs/${id}/quotes`, { unitCostSatang: 10000, moq: 10, leadDays: 7, terms: 'ทดสอบ' });
+  const shirt = await make('เสื้อผ้า', 'test-shirt'), figure = await make('ฟิกเกอร์', 'test-figure'), quote = (as: string, id: string) => t.call(as, 'POST', `/designs/${id}/quotes`, { unitCostSatang: 10000, moq: 10, maxQty: 1000, leadDays: 7, terms: 'ทดสอบ' });
   const items = (await t.call(DEMO.inkgift, 'GET', `/designs?category=${encodeURIComponent('เสื้อผ้า')}`)).body.items;
   assert.ok(items.some((d: { slug: string }) => d.slug === 'test-shirt')); assert.ok(items.every((d: { category: string; viewerShop: { makes: boolean } }) => d.category === 'เสื้อผ้า' && d.viewerShop.makes));
   assert.equal((await t.call(DEMO.layerlab, 'GET', '/designs/test-shirt')).body.viewerShop.makes, false);
@@ -563,7 +638,7 @@ test('เปลี่ยนหมวดแล้วร้านที่ผล�
 });
 
 test('ของพรีเมียมพักไว้: ไม่มี endpoint และสมัครประเภทนี้ไม่ได้', async () => {
-  for (const path of ['/premium/posts', '/premium/shops']) assert.equal((await t.call(null, 'GET', path)).status, 404);
+  for (const path of ['/premium/posts', '/premium/shops', '/hire/jobs']) assert.equal((await t.call(null, 'GET', path)).status, 404);
   const form = { name: 'ร้านพักไว้', types: ['ของพรีเมียม'], description: '', material: 'ผ้า', leadDays: 14, facebook: '', instagram: '', line: '', website: '', phone: '081-234-5678', agreed: true };
   assert.equal((await t.call(demoId(158), 'PUT', '/shops/application', form)).status, 400);
 });
@@ -575,7 +650,7 @@ test('ไซซ์เสื้อผ้า: ต้องกำหนดตอน
   const figure = (await post({ category: 'ฟิกเกอร์', sizes: ['M'] })).body; assert.deepEqual((await t.db.design.findUniqueOrThrow({ where: { id: figure.id } })).sizes, []);
   const d = (await post({ sizes: ['L', 'S', 'M', 'M'] })).body; assert.deepEqual((await t.call(DEMO.mali, 'GET', `/designs/${d.slug}`)).body.sizes, ['S', 'M', 'L']);
   await t.db.shop.update({ where: { ownerId: DEMO.inkgift }, data: { types: ['เสื้อผ้า'] } }); await t.db.design.update({ where: { id: d.id }, data: { status: 'PLANNING', moderation: 'APPROVED', sizes: [] } });
-  const quote = () => t.call(DEMO.inkgift, 'POST', `/designs/${d.id}/quotes`, { unitCostSatang: 10000, moq: 3, leadDays: 7, terms: 'x' });
+  const quote = () => t.call(DEMO.inkgift, 'POST', `/designs/${d.id}/quotes`, { unitCostSatang: 10000, moq: 3, maxQty: 1000, leadDays: 7, terms: 'x' });
   assert.equal((await quote()).status, 409, 'ยังไม่มีไซซ์'); await t.db.design.update({ where: { id: d.id }, data: { sizes: ['S', 'M', 'L'] } });
   const q = (await quote()).body, c = (await t.call(DEMO.mali, 'POST', '/campaigns', { quoteId: q.id, priceSatang: 30000, goal: 3, closesAt: new Date(Date.now() + 86_400_000).toISOString(), sampleConfirmed: true })).body; assert.ok(c.id);
   for (const bad of [{}, { size: 'XL' }, { size: 'x' }]) assert.equal((await order(DEMO.ploy, c.id, bad)).status, 400, JSON.stringify(bad));
@@ -604,7 +679,7 @@ test('รูปแบบสินค้า: ใส่ชื่อและภา
   assert.equal((await put({ variants: [{ name: 'ดำ' }, { name: 'ขาว', image: url }] })).status, 204); assert.deepEqual((await seen()).variants, [{ name: 'ดำ', imageUrl: null }, { name: 'ขาว', imageUrl: url }]);
 
   await t.db.shop.update({ where: { ownerId: DEMO.inkgift }, data: { types: ['เสื้อผ้า'] } }); await t.db.design.update({ where: { id: d.id }, data: { status: 'PLANNING', moderation: 'APPROVED' } });
-  const q = (await t.call(DEMO.inkgift, 'POST', `/designs/${d.id}/quotes`, { unitCostSatang: 10000, moq: 3, leadDays: 7, terms: 'x' })).body;
+  const q = (await t.call(DEMO.inkgift, 'POST', `/designs/${d.id}/quotes`, { unitCostSatang: 10000, moq: 3, maxQty: 1000, leadDays: 7, terms: 'x' })).body;
   assert.equal((await put({ variants: [] })).status, 409, 'มีใบเสนอราคาแล้วแก้รูปแบบไม่ได้');
   const c = (await t.call(DEMO.mali, 'POST', '/campaigns', { quoteId: q.id, priceSatang: 30000, goal: 3, closesAt: new Date(Date.now() + 86_400_000).toISOString(), sampleConfirmed: true })).body;
   for (const bad of [{}, { variant: 'แดง' }]) assert.equal((await order(DEMO.ploy, c.id, { size: 'M', ...bad })).status, 400, JSON.stringify(bad));

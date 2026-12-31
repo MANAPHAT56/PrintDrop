@@ -38,7 +38,7 @@ export class AuthService {
     const found = await this.db.user.findUnique({ where, select });
     if (found) return found;
     if (payload.iss === DEV_ISSUER) throw new UnauthorizedException('ไม่พบบัญชีตัวอย่าง');
-    const name = z.object({ name: z.string().trim().min(1).max(60) }).safeParse(payload.user_metadata);
+    const name = z.object({ name: z.string().trim().min(1).transform((v) => [...v].slice(0, 60).join('')) }).safeParse(payload.user_metadata);
     try { return await this.db.user.create({ data: { id: id.data, name: name.success ? name.data.name : 'สมาชิกใหม่' }, select }); }
     catch (e) { if (isUniqueViolation(e)) return this.db.user.findUniqueOrThrow({ where, select }); throw e; }
   }

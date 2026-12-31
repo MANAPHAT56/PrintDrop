@@ -8,6 +8,8 @@ import { Auth } from '../auth/auth.js';
 import { CONFIG, type Config } from '../config.js';
 
 const KEY = /^[0-9a-f-]{36}\.(png|jpg|webp)$/, MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
+/** ชนิดของภาพจาก key ไม่มีค่าเมื่อไม่ใช่ภาพ */
+export const imageType = (key: string) => MIME[key.split('.')[1] ?? ''];
 /** ดูชนิดจากเนื้อไฟล์ ไม่เชื่อชื่อหรือ content-type ที่ผู้ใช้ส่งมา */
 const detect = (b: Buffer) =>
   b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? 'png'

@@ -8,7 +8,7 @@ import { Auth, User } from '../auth/auth.js';
 import { PrismaService } from '../common/prisma.service.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { ProductionStorage } from './storage.js';
+import { cleanName, downloadHeader, ProductionStorage } from './storage.js';
 
 /** เลือกร้านแล้วใช้ร้านของแคมเปญเท่านั้น สิทธิ์ที่เปิดให้ร้านอื่นตอนทำตัวอย่างหมดทันที */
 const openTo = (user: Me): Prisma.DesignWhereInput => ({
@@ -43,9 +43,7 @@ export class ProductionService {
   }
 
   async upload(designId: string, file: { path: string; originalname: string }, user: Me) {
-    // multer อ่านชื่อไฟล์เป็น latin1
-    const full = Buffer.from(file.originalname, 'latin1').toString('utf8').replace(/[\p{C}\\/:*?"<>|]/gu, '').trim(), dot = full.lastIndexOf('.');
-    const name = `${(dot > 0 ? full.slice(0, dot) : '').trim().slice(0, 80) || 'file'}${dot >= 0 ? full.slice(dot).toLowerCase() : ''}`;
+    const name = cleanName(file.originalname);
     await this.editable(this.db, designId, user);
     const { key, size } = await this.storage.save(file.path, name);
     try {
@@ -104,7 +102,7 @@ export class ProductionController {
   @Get('files/:id') @Auth('DESIGNER', 'SHOP') @Header('X-Content-Type-Options', 'nosniff') @Header('Cache-Control', 'private, no-store')
   async file(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) {
     const f = await this.production.download(id, user);
-    return new StreamableFile(f.data, { type: 'application/octet-stream', length: f.size, disposition: `attachment; filename*=UTF-8''${encodeURIComponent(f.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}` });
+    return new StreamableFile(f.data, { type: 'application/octet-stream', length: f.size, disposition: downloadHeader(f.name) });
   }
   @Delete('files/:id') @HttpCode(204) @Auth('DESIGNER') remove(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.production.remove(id, user); }
   @Put('quotes/:id') @HttpCode(204) @Auth('DESIGNER') share(@Param('id', ParseUUIDPipe) id: string, @User() user: Me) { return this.production.share(id, user, true); }

@@ -22,6 +22,13 @@ function matches(type: string, b: Buffer, size: number) {
   }
 }
 
+/** multer อ่านชื่อไฟล์เป็น latin1 คืนชื่อที่ปลอดภัยพร้อมนามสกุลตัวเล็ก */
+export function cleanName(originalname: string) {
+  const full = Buffer.from(originalname, 'latin1').toString('utf8').replace(/[\p{C}\\/:*?"<>|]/gu, '').trim(), dot = full.lastIndexOf('.');
+  return `${(dot > 0 ? full.slice(0, dot) : '').trim().slice(0, 80) || 'file'}${dot >= 0 ? full.slice(dot).toLowerCase() : ''}`;
+}
+export const downloadHeader = (name: string) => `attachment; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`;
+
 /** ไฟล์สำหรับผลิต ผู้เรียกต้องตรวจสิทธิ์ก่อนเสมอ ภายหลังเปลี่ยนคลาสนี้เป็น R2 แบบ private */
 @Injectable()
 export class ProductionStorage {

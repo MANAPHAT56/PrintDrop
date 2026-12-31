@@ -6,13 +6,14 @@ import { PrismaService } from '../common/prisma.service.js';
 import { Attachments, fileList } from '../files/attachments.js';
 import { imagesOf, ImageStorage } from '../files/files.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { notRefunding } from '../payments/payments.js';
 
 const PAGE_SIZE = 24, MY_PAGE_SIZE = 5, counted = [...COUNTED_ORDER_STATUSES], DAY = 86_400_000;
 /** รูปแบบสินค้าตามลำดับที่ดีไซเนอร์ใส่ */
 export const variantList = { select: { name: true, imageUrl: true }, orderBy: { position: 'asc' } } satisfies Prisma.Design$variantsArgs;
 const include = {
   designer: { select: { id: true, name: true } },
-  campaign: { include: { shop: { select: { id: true, name: true, ownerId: true } }, quote: { select: { leadDays: true } } } },
+  campaign: { include: { shop: { select: { id: true, name: true, ownerId: true } }, quote: { select: { leadDays: true, maxQty: true } } } },
   _count: { select: { likes: true, interests: true, shares: true, comments: { where: { deletedAt: null } } } },
 } satisfies Prisma.DesignInclude;
 type Row = Prisma.DesignGetPayload<{ include: typeof include }>;
@@ -23,7 +24,7 @@ export class DesignsService {
 
   /** จำนวนชิ้นที่จ่ายแล้วต่อแคมเปญ คำนวณจากคำสั่งซื้อเสมอ */
   async paidUnits(campaignIds: string[]) {
-    const rows = await this.db.order.groupBy({ by: ['campaignId'], where: { campaignId: { in: campaignIds }, status: { in: counted } }, _sum: { quantity: true } });
+    const rows = await this.db.order.groupBy({ by: ['campaignId'], where: { campaignId: { in: campaignIds }, status: { in: counted }, ...notRefunding }, _sum: { quantity: true } });
     return new Map(rows.map((r) => [r.campaignId, r._sum.quantity ?? 0]));
   }
 
@@ -53,7 +54,7 @@ export class DesignsService {
       viewerShop: shop && { verified: shop.verified, makes: canMake(shop.types, r.category), interested: shop.interests.some((x) => x.designId === r.id), quoted: shop.quotes.some((x) => x.designId === r.id),
         files: shop.verified && (r.campaign ? r.campaign.shop.ownerId === user?.id && (PRODUCTION_FILE_STATUSES as readonly string[]).includes(r.status) : r.status === 'PLANNING' && shop.quotes.some((x) => x.designId === r.id && x.filesSharedAt)) },
       campaign: r.campaign && {
-        id: r.campaign.id, priceSatang: r.campaign.priceSatang, goal: r.campaign.goal, paid: paid.get(r.campaign.id) ?? 0, closesAt: r.campaign.closesAt.toISOString(),
+        id: r.campaign.id, priceSatang: r.campaign.priceSatang, goal: r.campaign.goal, paid: paid.get(r.campaign.id) ?? 0, remaining: r.campaign.quote.maxQty === null ? null : Math.max(0, r.campaign.quote.maxQty - (paid.get(r.campaign.id) ?? 0)), closesAt: r.campaign.closesAt.toISOString(),
         open: r.status === 'PREORDER' && !r.campaign.closedAt && r.campaign.closesAt > new Date(), shop: { id: r.campaign.shop.id, name: r.campaign.shop.name }, leadDays: r.campaign.quote.leadDays,
         producing: r.campaign.shop.ownerId === user?.id, staff: user?.role === 'ADMIN',
       },

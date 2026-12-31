@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
 /** ส่งทีละไฟล์ด้วย XHR เพราะต้องแสดงความคืบหน้า */
-export function ProductionUpload({ designId, count }: { designId: string; count: number }) {
+export function ProductionUpload({ url, count }: { url: string; count: number }) {
   const router = useRouter(), xhr = useRef<XMLHttpRequest>(null), [busy, setBusy] = useState<{ name: string; sent: number } | null>(null), [errors, setErrors] = useState<string[]>([]);
   useEffect(() => () => xhr.current?.abort(), []);
   const send = (file: File) => new Promise<string>((done) => {
@@ -12,7 +12,7 @@ export function ProductionUpload({ designId, count }: { designId: string; count:
     x.upload.onprogress = (p) => { if (p.lengthComputable) setBusy({ name: file.name, sent: Math.round((p.loaded / p.total) * 100) }); };
     x.onerror = x.onabort = () => done('อัปโหลดไม่สำเร็จ ลองใหม่อีกครั้ง');
     x.onload = () => { if (x.status === 200) return done(''); let m = ''; try { m = JSON.parse(x.responseText).message; } catch { /* ใช้ข้อความสำรอง */ } done(m || 'อัปโหลดไม่สำเร็จ ลองใหม่อีกครั้ง'); };
-    x.open('POST', `/production/upload/${designId}`); x.send(data);
+    x.open('POST', url); x.send(data);
   });
   async function add(files: File[]) {
     const problems: string[] = [], room = MAX_PRODUCTION_FILES - count;

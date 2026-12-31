@@ -3,8 +3,8 @@ import type { Me } from '@printdrop/shared';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
+import { googleOn, REFRESH, refreshSession, saveSession, SESSION } from './auth';
 
-export const SESSION = 'pd_session';
 const base = process.env.API_URL ?? 'http://127.0.0.1:4000';
 export class ApiError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 
@@ -32,6 +32,13 @@ export async function apiFile(path: string) {
 export async function apiUpload(path: string, body: ReadableStream, type: string) {
   const token = (await cookies()).get(SESSION)?.value;
   return fetch(base + path, { method: 'POST', cache: 'no-store', body, duplex: 'half', headers: { 'content-type': type, ...(token ? { authorization: `Bearer ${token}` } : {}) } } as RequestInit);
+}
+/** สำหรับ route ที่ไม่ผ่าน proxy.ts ใช้ได้เฉพาะใน Route Handler เพราะต้องตั้ง cookie */
+export async function renewSession() {
+  const jar = await cookies(), refresh = jar.get(REFRESH)?.value;
+  if (!googleOn || !refresh || jar.has(SESSION)) return;
+  const s = await refreshSession(refresh);
+  if (s === 'invalid') jar.delete(REFRESH); else if (s) saveSession(jar, s);
 }
 /** token หมดอายุถือว่ายังไม่เข้าสู่ระบบ */
 export const getMe = cache(async (): Promise<Me | null> => {

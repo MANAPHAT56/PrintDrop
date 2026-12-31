@@ -7,6 +7,7 @@ import { ShopFields } from '@/features/shops/shop-fields';
 import { TypeFields } from '@/features/shops/type-fields';
 import { applyShop } from '@/lib/actions';
 import { api, orNull, requireMe } from '@/lib/api';
+import { hireOn } from '@/lib/hire';
 import { premiumOn } from '@/lib/premium';
 import { thaiDate } from '@/lib/format';
 
@@ -26,7 +27,7 @@ export default async function ApplyShop() {
         <label>ชื่อร้าน<input name="name" required maxLength={60} defaultValue={a?.name} /></label>
         <TypeFields value={a?.types} />
         <ShopFields shop={a} contactNote="ช่องทางติดต่อ (อย่างน้อยหนึ่งช่อง ทุกคนมองเห็นหลังเปิดร้าน)" />
-        <label className="flex items-baseline gap-3"><input type="checkbox" name="agreed" required />ยอมรับว่าจะไม่ผลิตหรือขายผลงานของดีไซเนอร์นอกระบบ และรับจองกับรับเงินของผลงานเหล่านั้นผ่าน PrintDrop เท่านั้น</label>
+        <label className="flex items-baseline gap-3"><input type="checkbox" name="agreed" required />ยอมรับว่าจะไม่ผลิตหรือขายผลงานของดีไซเนอร์นอกระบบ และรับจองกับรับเงินของผลงานเหล่านั้นผ่าน PrintDrop เท่านั้น{hireOn && ' ยกเว้นงานที่เจ้าของโพสต์เองในแถบจ้างผลิต'}</label>
       </ActionForm>
     </section>
   );

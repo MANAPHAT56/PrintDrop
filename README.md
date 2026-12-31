@@ -22,6 +22,41 @@
 | `npm test` | test ของ API กับ PostgreSQL ชั่วคราว ไม่แตะข้อมูลที่ใช้พัฒนา |
 | `npm run build` | build shared, api และ web พร้อมตรวจ TypeScript |
 
+ส่วนที่ปิดไว้เปิดลองในเครื่องได้โดยตั้งค่าเป็น `true` ให้ตรงกันทั้ง `apps/api/.env` และ `apps/web/.env` แล้วเปิด API กับเว็บใหม่
+- `ENABLE_HIRE` แถบจ้างผลิต
+- `ENABLE_PREMIUM` ของพรีเมียม
+
+ถ้ามีฐานข้อมูลเดิมอยู่ ให้รัน `npm run db:setup` อีกครั้งเมื่อมี migration ใหม่
+
+## เปิด login ด้วย Google
+login ผ่าน Supabase Auth ใช้แค่ส่วน Auth ได้ ไม่ต้องย้ายฐานข้อมูล ถ้าไม่ตั้งค่า ปุ่ม Google จะไม่ขึ้นและยังใช้บัญชีตัวอย่างได้ตามเดิม
+
+1. สร้างโปรเจกต์ที่ supabase.com
+2. Google Cloud Console → Google Auth Platform → Clients → Create เลือก Web application
+   - Authorized JavaScript origins: `http://localhost:3100` และโดเมนจริง
+   - Authorized redirect URIs: คัดลอก Callback URL จากหน้า Google ใน Supabase (`https://<project>.supabase.co/auth/v1/callback`)
+   - Data Access: `openid`, `userinfo.email`, `userinfo.profile`
+   - ระหว่างที่แอปยังเป็นโหมด Testing ให้เพิ่มอีเมลผู้ทดสอบที่ Audience
+3. Supabase → Authentication → Providers → Google เปิดใช้ แล้วใส่ Client ID และ Client Secret (อยู่ที่ Supabase เท่านั้น ห้ามใส่ในโปรเจกต์) และปิด Email เพราะเว็บไม่ได้ใช้
+4. Supabase → Authentication → URL Configuration เพิ่ม `http://localhost:3100/auth/callback` และ `https://<โดเมนจริง>/auth/callback` ใน Redirect URLs
+5. ใส่ `SUPABASE_URL` ใน `apps/api/.env` และใส่ `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SITE_URL` ใน `apps/web/.env` แล้วเปิด API กับเว็บใหม่
+
+สมาชิกใหม่เป็นผู้ซื้อเสมอ ทีมงานคนแรกต้องตั้งในฐานข้อมูลเอง หลังคนนั้น login แล้วหนึ่งครั้ง: `UPDATE "User" SET role = 'ADMIN' WHERE id = '<User UID จาก Supabase>';`
+
+## เปิดใช้ Stripe
+ถ้าไม่ตั้งค่า ระบบใช้การจ่ายเงินจำลองตามเดิม ให้เริ่มจากโหมดทดสอบ (sandbox) ก่อน ซึ่งไม่ตัดเงินจริง
+
+1. Stripe Dashboard → Settings → Payment methods เปิด Cards และ PromptPay (บัญชี Stripe ต้องเป็นของไทย)
+2. ติดตั้ง Stripe CLI แล้วรัน `stripe login` ตามด้วย `stripe listen --forward-to localhost:3100/webhooks/stripe` เปิดค้างไว้ จะได้ค่า `whsec_...`
+3. ใน `apps/api/.env` ใส่ `STRIPE_SECRET_KEY` (`sk_test_...`), `STRIPE_WEBHOOK_SECRET`, `SITE_URL=http://localhost:3100` และเปลี่ยน `ENABLE_MOCK_PAYMENTS=false`
+4. รัน `npm run db:setup` หนึ่งครั้งเพราะมี migration ใหม่ แล้วเปิด API ใหม่
+5. จองสินค้าแล้วจ่ายด้วยบัตรทดสอบ `4242 4242 4242 4242`
+
+บน production ใส่ key จริงใน `docker/.env` แล้วสร้าง webhook ใน Stripe ชี้มาที่ `https://<โดเมนจริง>/webhooks/stripe` เลือกเหตุการณ์
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `refund.created`, `refund.updated`, `refund.failed`
+
+ถ้าใช้ restricted key ต้องให้สิทธิ์เขียน Checkout Sessions และ Refunds และอ่าน PaymentIntents, Charges และ Balance transactions ก่อนรับเงินจริงต้องทำช่องค่าส่งและตรวจข้อกฎหมายให้เสร็จก่อน (ดู `STACK.md` และ `IDEA.md`)
+
 ## รันด้วย Docker
 ### development
 ```
@@ -38,7 +73,7 @@ docker compose -f docker-compose.dev.yml up --build --watch
 
 - ใช้ฐานข้อมูลใน `DATABASE_URL` ถ้าจะใช้ PostgreSQL ในชุดนี้ให้เติม `--profile local-db` ก่อน `up`
 - เปิดเว็บที่ `127.0.0.1:8080` ต้องมี reverse proxy ที่มี HTTPS อยู่ข้างหน้า ส่วน API ไม่เปิดออกนอก
-- ไม่มีข้อมูลตัวอย่าง login จำลอง และการจ่ายเงินจำลอง ตอนนี้จึงดูหน้าเว็บได้แต่ยังเข้าสู่ระบบไม่ได้ จนกว่าจะทำหน้า login ของ Supabase
+- ไม่มีข้อมูลตัวอย่าง login จำลอง และการจ่ายเงินจำลอง เข้าสู่ระบบด้วย Google เท่านั้น และรับจองได้เมื่อใส่ค่า Stripe ครบเท่านั้น
 
 ## โครงสร้างระบบจริง
 ```

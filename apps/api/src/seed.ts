@@ -44,7 +44,7 @@ async function seedItem(db: Prisma.TransactionClient, [slug, art, name, designer
   await db.interest.createMany({ data: people(interests) });
   if (!c) return;
   const [price, goal, paid, closesInDays, shop] = c, closesAt = new Date(Date.now() + closesInDays * DAY), done = closesInDays < 0;
-  const q = await db.quote.create({ data: { designId: d.id, shopId: shop.id, unitCostSatang: Math.round(price * 47), moq: goal, leadDays: shop.leadDays, terms: 'ข้อเสนอตัวอย่าง' } });
+  const q = await db.quote.create({ data: { designId: d.id, shopId: shop.id, unitCostSatang: Math.round(price * 47), moq: goal, maxQty: Math.max(goal, paid) * 2, leadDays: shop.leadDays, terms: 'ข้อเสนอตัวอย่าง' } });
   const campaign = await db.campaign.create({ data: { designId: d.id, quoteId: q.id, shopId: shop.id, priceSatang: price * 100, goal, closesAt, closedAt: done ? closesAt : null } });
   for (let i = 0; i < paid; i++)
     await db.order.create({ data: { campaignId: campaign.id, buyerId: i === 0 ? DEMO.ploy : buyer(i), quantity: 1, payMode: 'FULL', amountSatang: price * 100, address: 'ที่อยู่ตัวอย่าง', status: 'PAID', createdAt,
