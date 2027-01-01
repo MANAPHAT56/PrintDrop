@@ -547,8 +547,14 @@ const art = (g, x, y, s, ink, hi, bg) => {
   g.fillText("MOON HOP", 0, 178);
   g.restore();
 };
+/** ลายสกรีนที่ใช้แทนลายเดิมของเสื้อทุกตัวในฉาก ตั้งก่อนสร้างฉากแล้วตั้งกลับเป็น null */
+let sceneArt = null;
+export const setSceneArt = (a) => {
+  sceneArt = a;
+};
 export function tee(col = "#f7f8fb", ink = "#1d4ed8", hi = "#ffd166", opt = {}) {
-  const G = new T.Group(),
+  const print = opt.art || sceneArt,
+    G = new T.Group(),
     t = tex(
       2048,
       1024,
@@ -561,7 +567,7 @@ export function tee(col = "#f7f8fb", ink = "#1d4ed8", hi = "#ffd166", opt = {}) 
           g.fillRect(rnd() * w, rnd() * h, 2, 5);
         }
         g.globalAlpha = 1;
-        art(g, w * 0.25, h * 0.44, 1.18, ink, hi, col);
+        (print || art)(g, w * 0.25, h * 0.44, 1.18, ink, hi, col);
         g.strokeStyle = "rgba(0,0,0,.2)";
         g.setLineDash([7, 5]);
         g.lineWidth = 2;
@@ -575,7 +581,7 @@ export function tee(col = "#f7f8fb", ink = "#1d4ed8", hi = "#ffd166", opt = {}) 
   const m = new T.MeshStandardMaterial({ map: t, roughness: 0.92, side: 2 }),
     sm = new T.MeshStandardMaterial({ color: col, roughness: 0.92, side: 2 });
   const n = (a, y) => 0.006 * Math.sin(5 * a + 9 * y) + 0.0045 * Math.sin(11 * a - 17 * y + 1) + 0.004 * Math.sin(3 * a + 23 * y);
-  const surf = (N, H, f, mt) => {
+  const surf = (N, H, f, mt, across) => {
     const p = [],
       u = [],
       ix = [];
@@ -583,7 +589,7 @@ export function tee(col = "#f7f8fb", ink = "#1d4ed8", hi = "#ffd166", opt = {}) 
       for (let i = 0; i <= N; i++) {
         const q = f(i / N, j / H);
         p.push(...q);
-        u.push(1 - i / N, j / H);
+        u.push(across ? across(i / N) : 1 - i / N, j / H);
       }
     for (let j = 0; j < H; j++)
       for (let i = 0; i < N; i++) {
@@ -619,6 +625,13 @@ export function tee(col = "#f7f8fb", ink = "#1d4ed8", hi = "#ffd166", opt = {}) 
       return [X * r, y - (s < 0 ? 0.03 : 0) * k * k, -Z * r];
     },
     m,
+    // ลายที่ส่งมาเองแปะแบบตรง ๆ จากด้านหน้า โลโก้จึงไม่ยืด
+    print &&
+      ((u) => {
+        const c = Math.cos(Math.PI - u * Math.PI * 2),
+          x = 0.25 * Math.sign(c) * Math.pow(Math.abs(c), 0.82);
+        return u >= 0.5 ? 0.25 + x : 0.75 - x;
+      }),
   );
   for (const s of [-1, 1]) {
     const A = V(s * 0.15, 0.512, 0),

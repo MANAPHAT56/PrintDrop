@@ -24,20 +24,20 @@ const published = async (extra: Record<string, string> = {}) => { const r = awai
 
 test('ลงวิดีโอ: ตรวจสิทธิ์ เนื้อไฟล์ ความยาว และสินค้าที่ผูก', async () => {
   assert.equal((await post(null)).status, 401); assert.equal((await post(DEMO.ploy)).status, 403);
-  const before = await t.db.clip.count(), other = await product('old-guard');
+  const before = await t.db.clip.count(), other = await product('drop-knight');
   for (const [name, extra, video] of [['ไม่มีไฟล์', {}, null], ['ไม่ใช่วิดีโอ', {}, Buffer.from('<html>')], ['MOV', {}, mp4({ brand: 'qt  ' })], ['HEVC', {}, mp4({ codec: 'hvc1' })], ['ยาวเกิน', {}, mp4({ seconds: 61 })], ['ไม่รู้ความยาว', {}, mp4({ seconds: 0 })], ['ไม่ยืนยันสิทธิ์', { ownsRights: 'false' }, mp4()], ['ไม่มีคำบรรยาย', { caption: ' ' }, mp4()], ['สินค้าคนอื่น', { designId: other.id }, mp4()]] as const)
     assert.equal((await post(DEMO.mali, extra, video)).status, 400, name);
   assert.equal(await t.db.clip.count(), before);
 });
 
 test('วิดีโอขึ้นฟีดหลังอนุมัติ แสดงสินค้าที่จองได้ และเล่นทีละช่วงได้', async () => {
-  const cat = await product('cat-pilot'), { id } = (await post(DEMO.mali, { designId: cat.id })).body;
+  const cat = await product('rabbit-pilot'), { id } = (await post(DEMO.mali, { designId: cat.id })).body;
   const has = async () => (await feed(null, `?designId=${cat.id}`)).items.find((c) => c.id === id);
   assert.equal(await has(), undefined); assert.equal((await t.call(DEMO.mali, 'GET', `/clips/${id}`)).status, 404); assert.equal((await t.call(DEMO.ploy, 'GET', '/clips/pending')).status, 403);
-  const waiting = (await t.call(DEMO.admin, 'GET', '/clips/pending')).body.find((c: { id: string }) => c.id === id); assert.equal(waiting.product.slug, 'cat-pilot');
+  const waiting = (await t.call(DEMO.admin, 'GET', '/clips/pending')).body.find((c: { id: string }) => c.id === id); assert.equal(waiting.product.slug, 'rabbit-pilot');
   assert.equal((await t.call(DEMO.admin, 'POST', `/clips/${id}/moderate`, { approve: false, revision: 0 })).status, 400, 'ไม่อนุมัติต้องมีเหตุผล');
   assert.equal((await t.call(DEMO.admin, 'POST', `/clips/${id}/moderate`, { approve: true, revision: 0 })).status, 204);
-  const shown = await has(); assert.equal(shown?.product?.slug, 'cat-pilot'); assert.equal(shown?.product?.campaign?.open, true);
+  const shown = await has(); assert.equal(shown?.product?.slug, 'rabbit-pilot'); assert.equal(shown?.product?.campaign?.open, true);
   const url = t.base + waiting.videoUrl, part = await fetch(url, { headers: { range: 'bytes=0-7' } });
   assert.equal(part.status, 206); assert.equal(part.headers.get('content-type'), 'video/mp4'); assert.equal(Buffer.from(await part.arrayBuffer()).toString('latin1', 4, 8), 'ftyp');
   for (const bad of ['..%2F..%2Fpackage.json', `${id}.mp4`, 'x.mp4']) assert.equal((await fetch(`${t.base}/files/videos/${bad}`)).status, 404, bad);
@@ -45,8 +45,8 @@ test('วิดีโอขึ้นฟีดหลังอนุมัติ �
 });
 
 test('ฟีดที่ติดตาม ถูกใจ แชร์ และความคิดเห็น แยกจากยอดของสินค้า', async () => {
-  const cat = await product('cat-pilot'), id = await published({ designId: cat.id }), as = demoId(130), one = async () => (await t.call(as, 'GET', `/clips/${id}`)).body;
-  const card = async () => { const { likes, shares, comments } = (await t.call(null, 'GET', '/designs/cat-pilot')).body; return { likes, shares, comments }; }, start = await card();
+  const cat = await product('rabbit-pilot'), id = await published({ designId: cat.id }), as = demoId(130), one = async () => (await t.call(as, 'GET', `/clips/${id}`)).body;
+  const card = async () => { const { likes, shares, comments } = (await t.call(null, 'GET', '/designs/rabbit-pilot')).body; return { likes, shares, comments }; }, start = await card();
   assert.equal((await t.call(null, 'GET', '/clips?following=1')).status, 401); assert.deepEqual((await feed(as, '?following=1')).items, []);
   await t.call(as, 'PUT', `/designers/${DEMO.mali}/follow`); const mine = (await feed(as, '?following=1')).items; assert.ok(mine.some((c) => c.id === id)); assert.ok(mine.every((c) => c.following));
   assert.equal((await t.call(null, 'PUT', `/clips/${id}/like`)).status, 401);
@@ -60,9 +60,9 @@ test('ฟีดที่ติดตาม ถูกใจ แชร์ แล�
 });
 
 test('แก้คำบรรยายต้องตรวจใหม่ เปลี่ยนสินค้าไม่ต้อง และแก้ได้เฉพาะเจ้าของ', async () => {
-  const cat = await product('cat-pilot'), id = await published(), put = (as: string, caption: string, designId: string | null) => t.call(as, 'PUT', `/clips/${id}`, { caption, designId });
+  const cat = await product('rabbit-pilot'), id = await published(), put = (as: string, caption: string, designId: string | null) => t.call(as, 'PUT', `/clips/${id}`, { caption, designId });
   assert.equal((await put(DEMO.ton, 'คลิปทดสอบ', null)).status, 404);
-  assert.equal((await put(DEMO.mali, 'คลิปทดสอบ', cat.id)).status, 204); assert.equal((await t.call(null, 'GET', `/clips/${id}`)).body.product.slug, 'cat-pilot');
+  assert.equal((await put(DEMO.mali, 'คลิปทดสอบ', cat.id)).status, 204); assert.equal((await t.call(null, 'GET', `/clips/${id}`)).body.product.slug, 'rabbit-pilot');
   assert.equal((await put(DEMO.mali, 'คำใหม่', cat.id)).status, 204); assert.equal((await t.call(null, 'GET', `/clips/${id}`)).status, 404);
   assert.equal((await t.call(DEMO.admin, 'POST', `/clips/${id}/moderate`, { approve: true, revision: 0 })).status, 409, 'ฉบับเก่า');
   assert.equal((await t.call(DEMO.admin, 'POST', `/clips/${id}/moderate`, { approve: false, revision: 1, reason: 'ภาพไม่ชัด' })).status, 204);

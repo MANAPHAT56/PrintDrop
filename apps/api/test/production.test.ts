@@ -19,7 +19,7 @@ async function download(as: string | null, id: string) {
 }
 /** ผลงานของ Mali ขั้นหาร้านผลิต มีใบเสนอราคาจาก LayerLab และ PrintHouse */
 async function planning() {
-  const d = await t.db.design.create({ data: { slug: `p-${Math.random().toString(36).slice(2)}`, designerId: DEMO.mali, name: 'งานทดสอบ', description: 'x', category: 'ฟิกเกอร์', imageUrl: '/art/cat.jpg', status: 'PLANNING', moderation: 'APPROVED' } });
+  const d = await t.db.design.create({ data: { slug: `p-${Math.random().toString(36).slice(2)}`, designerId: DEMO.mali, name: 'งานทดสอบ', description: 'x', category: 'ฟิกเกอร์', imageUrl: '/art/rabbit-pilot.jpg', status: 'PLANNING', moderation: 'APPROVED' } });
   const quote = async (as: string) => { const r = await t.call(as, 'POST', `/designs/${d.id}/quotes`, { unitCostSatang: 1000, moq: 1, maxQty: 1000, leadDays: 5, terms: 'x' }); assert.equal(r.status, 201); return r.body.id as string; };
   return { id: d.id, slug: d.slug, a: await quote(DEMO.layerlab), b: await quote(DEMO.printhouse) };
 }

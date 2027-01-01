@@ -85,7 +85,7 @@ test('ไฟล์แนบเป็นส่วนตัว: เปิดได
 });
 
 test('ร้านของพรีเมียมรับงานของดีไซเนอร์ไม่ได้ และนับการกดติดต่อ', async () => {
-  const d = await t.db.design.findFirstOrThrow({ where: { slug: 'monster-home' } }), v = await t.db.design.findFirstOrThrow({ where: { slug: 'frog-desk' } });
+  const d = await t.db.design.findFirstOrThrow({ where: { slug: 'drop-robot' } }), v = await t.db.design.findFirstOrThrow({ where: { slug: 'drop-pot' } });
   assert.equal((await t.call(DEMO.inkgift, 'POST', `/designs/${d.id}/quotes`, { unitCostSatang: 100, moq: 1, maxQty: 1000, leadDays: 5, terms: 'x' })).status, 403);
   assert.equal((await t.call(DEMO.inkgift, 'PUT', `/designs/${v.id}/production-interest`)).status, 403);
   assert.equal((await t.call(null, 'POST', `/premium/shops/${ink}/contact`, { channel: 'website' })).status, 204);
