@@ -44,9 +44,12 @@ export const Slide = ({ bg, tall, children }: { bg: string; tall?: boolean; chil
 export const Txt = ({ x, y, s, c = C.ink, a = "start", body, p = 1, children }: { x: number; y: number; s: number; c?: string; a?: "start" | "middle" | "end"; body?: boolean; p?: number; children: ReactNode }) => (
   <text x={x} y={y + (1 - p) * 14} opacity={Math.min(1, p * 1.6)} fontSize={s} fill={c} textAnchor={a} fontFamily={body ? "IBM Plex Sans Thai" : "Kodchasan"} fontWeight={body ? 600 : 700}>{children}</text>
 );
+/** รูปใน SVG ไม่ถูกรอโหลดเอง ถ้าไม่รอ ตัวละครจะหายบางเฟรม */
 export const Pic = ({ n, x, y, w, p = 1, o = 1 }: { n: string; x: number; y: number; w: number; p?: number; o?: number }) => {
-  const k = w * Math.max(0, p);
-  return <image href={staticFile(`story/cut/${n}.webp`)} x={x + (w - k) / 2} y={y + w - k} width={k} height={k} opacity={o} />;
+  const k = w * Math.max(0, p), href = staticFile(`story/cut/${n}.webp`);
+  const [handle] = useState(() => delayRender(`รอรูป ${n}`));
+  useLayoutEffect(() => () => continueRender(handle), [handle]);
+  return <image href={href} onLoad={() => continueRender(handle)} x={x + (w - k) / 2} y={y + w - k} width={k} height={k} opacity={o} />;
 };
 export const Pill = ({ x, y, w, fill, c, s = 17, children }: { x: number; y: number; w: number; fill: string; c: string; s?: number; children: ReactNode }) => (
   <><rect x={x} y={y} width={w} height={34} rx={17} fill={fill} /><Txt x={x + w / 2} y={y + 23} s={s} c={c} a="middle">{children}</Txt></>

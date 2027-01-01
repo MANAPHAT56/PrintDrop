@@ -52,7 +52,7 @@ const win = (sc, p, r) => {
   for (const y of [-0.5, 0, 0.5]) box(1.38, 0.04, 0.05, f, [0, y, 0], g);
   for (const x of [-0.67, 0, 0.67]) box(0.04, 1.02, 0.05, f, [x, 0, 0], g);
 };
-const quote = (w = 0.3) => {
+const quote = (w = 0.3, days = 21) => {
   const t = tex(
     384,
     512,
@@ -69,7 +69,7 @@ const quote = (w = 0.3) => {
       [
         ["ต่อชิ้น", "฿250"],
         ["ขั้นต่ำ", "50 ชิ้น"],
-        ["ผลิต", "21 วัน"],
+        ["ผลิต", `${days} วัน`],
       ].forEach(([a, b], i) => {
         g.fillStyle = "#565d6d";
         g.fillText(a, 34, 170 + i * 86);
@@ -95,12 +95,12 @@ const quote = (w = 0.3) => {
   return m;
 };
 const spools = ["#1d4ed8", "#ff7a6b", "#ffd166", "#4ade80", "#f3f5fa", "#a78bfa", "#20263a", "#ff9db8"];
-const shopBack = (sc, z = -2.2, on = 1) => {
+const shopBack = (sc, z = -2.2, on = 1, name = "LayerLab") => {
   const h = shelf(2.2, 4, 2);
   h.position.set(-1.5, 0, z);
   sc.add(h);
   for (let r = 1; r < 4; r++) for (let i = 0; i < 7; i++) spool(spools[(i * 3 + r) % 8], [-0.9 + i * 0.3, h.y(r) + 0.125, 0.02], h);
-  const g = sign("LayerLab", 1.5, 0.42, { dim: on ? "#fff" : "#5a6172" });
+  const g = sign(name, 1.5, 0.42, { dim: on ? "#fff" : "#5a6172" });
   g.position.set(1.3, 2.32, z - 0.27);
   sc.add(g);
   const q = sign("พิมพ์ 3D  •  สกรีนเสื้อ", 1.5, 0.2, { bg: "#eef2ff", fg: "#1d4ed8", dim: on ? "#fff" : "#5a6172", size: 78 });
@@ -352,10 +352,11 @@ export const S = {
     };
   },
   // 9 พนักงานร้านยื่นใบเสนอราคา
-  s09() {
+  /** brand: คลิปสั้นเสนอราคาเสื้อแทนกระต่าย */
+  s09(brand) {
     const c = N("#1a2748", 0.045, 0.75, "#c5d5ff", "#4a4052");
     room(c, { wall: "#93a5d4", floor: "#9a7a58" });
-    shopBack(c, -2.2, 1);
+    shopBack(c, -2.2, 1, brand ? "InkGift" : undefined);
     const b = desk(2.5, 0.62, 0.88, "#d3b68c");
     b.position.set(0, 0, -0.1);
     c.add(b);
@@ -367,8 +368,8 @@ export const S = {
     d.position.set(-0.72, 0, -0.6);
     d.rotation.y = 0.75;
     c.add(d);
-    const r = rabbit();
-    r.scale.setScalar(0.34);
+    const r = brand ? tee(...TEES[0]) : rabbit();
+    r.scale.setScalar(brand ? 0.5 : 0.34);
     r.position.set(-0.38, 0.88, 0.04);
     r.rotation.y = 0.3;
     c.add(r);
@@ -381,7 +382,7 @@ export const S = {
     k.scale.setScalar(0.27);
     k.position.set(0.28, 0.88, 0.1);
     c.add(k);
-    const Q = quote(0.3);
+    const Q = quote(0.3, brand ? 14 : 21);
     p.body.add(Q);
     lt(c, "#fff0d6", 34, [0.8, 2.8, 2.1], { to: [0, 1.1, -0.5], a: 0.65 });
     lt(c, "#8fb0ff", 20, [-2.6, 2.4, 0.6], { to: [0, 1, -0.5], a: 0.8, sh: false });
@@ -472,10 +473,10 @@ export const S = {
     };
   },
   // 13 ร้านเดินเครื่อง สกรีนเสื้อ แพ็กของ
-  s13() {
+  s13(brand) {
     const c = N("#1d2c52", 0.045, 0.75, "#c5d5ff", "#4a4052");
     room(c, { wall: "#8fa2d2", floor: "#69738c", tile: 1 });
-    shopBack(c, -2.2, 1);
+    shopBack(c, -2.2, 1, brand ? "InkGift" : undefined);
     const d = desk(2.3, 0.7, 0.78, "#7d8aa8");
     d.position.set(-1.05, 0, -1.3);
     c.add(d);

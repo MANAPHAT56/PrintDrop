@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { AbsoluteFill, Easing, interpolate, Sequence, staticFile } from "remotion";
 import "../fonts";
 import { shortSounds } from "./sounds";
+import { Choose, Follow, OpenUp, Order, Post, Ready, ShopFeed, SitePic } from "./ShortFeed";
 import { Tap } from "./slides";
 import type { Cams } from "./three/stage";
 import { FPS, line, SHORT, shortStarts, useScene } from "./timing";
@@ -17,7 +18,6 @@ const camDesigner: Cams = () => [[0, [-0.12, 1.4, 0.15], [-0.4, 1.08, -1.2], 50]
 const camShop: Cams = () => [[0, [0.15, 1.6, 1.2], [-0.16, 1.22, -0.5], 52]];
 const camBuyer: Cams = () => [[0, [-0.7, 1.5, 1.2], [-0.45, 1.18, -0.45], 52, true]];
 const camQuote: Cams = (at) => [[0, [0, 1.6, 2.7], [-0.04, 0.95, -0.5], 60], [at(2.06), [-0.02, 1.5, 1.05], [0.42, 1.05, -0.5], 54, true], [at(3.26), [0.75, 1.55, 0.95], [-0.12, 1.02, -0.5], 58]];
-const camOrder: Cams = (at) => [[0, [0, 1.45, 2.25], [-0.15, 0.85, -0.8], 55], [at(1.32), [0.2, 1.4, 1.1], [0.2, 0.85, -1.15], 54, true], [at(2.78), [-0.3, 1.45, 1.05], [-0.72, 0.98, -0.5], 54]];
 const camMake: Cams = (at) => [[0, [-1.45, 1.45, 0.2], [-1.6, 0.86, -1.35], 52], [at(0.78), [1.05, 1.75, 1.25], [0.95, 0.9, -0.35], 54], [at(1.64), [-0.15, 1.65, 1.25], [-0.28, 0.95, -0.4], 54]];
 const camEnd: Cams = (at) => [[0, [-0.7, 1.3, 1.85], [-0.9, 0.85, 0.05], 52], [at(1.18), [0.72, 1.2, 1.95], [0.95, 0.72, 0.05], 52], [at(2.14), [0.3, 1.1, 2.75], [0.26, 0.28, 0], 60]];
 
@@ -67,47 +67,8 @@ const Reveal = () => {
   );
 };
 
-const Choose = () => {
-  const id = SHORT + 6, { f, at } = useScene(id), pick = at(4.62), done = f >= pick;
-  return (
-    <>
-      <Slide bg={C.sky} tall>
-        <Txt x={180} y={98} s={34} a="middle">เลือกร้านที่ใช่</Txt>
-        {([["LayerLab", "฿250", "50 ชิ้น", "21 วัน"], ["PrintHouse", "฿270", "40 ชิ้น", "14 วัน"]] as const).map(([n, ...v], i) => {
-          const x = 16 + i * 168, on = i === 0 && done;
-          return (
-            <Grow key={n} x={x + 80} y={220} p={on ? 1 + 0.04 * pop(f, pick) : done ? 1 - 0.05 * go(f, pick) : pop(f, i * 3)}>
-              <rect x={x} y={118} width={160} height={206} rx={20} fill={C.white} stroke={C.blue} strokeWidth={on ? 5 : 0} />
-              <Txt x={x + 16} y={152} s={21}>{n}</Txt>
-              {["ต่อชิ้น", "ขั้นต่ำ", "ผลิต"].map((k, j) => <g key={k}><Txt x={x + 16} y={186 + j * 32} s={16} c={C.grey} body>{k}</Txt><Txt x={x + 144} y={186 + j * 32} s={20} a="end">{v[j]}</Txt></g>)}
-              <Pill x={x + 12} y={274} w={136} fill={on ? C.blue : C.sky} c={on ? C.white : C.blue} s={16}>{on ? "✓ เลือกร้านนี้" : "เลือกร้านนี้"}</Pill>
-              {i === 0 && <Tap x={x + 80} y={291} f={f} at={pick - 3} />}
-            </Grow>
-          );
-        })}
-      </Slide>
-      <Talker scene={id} x={116} y={326} size={128} wide={1.2} turn={0} />
-    </>
-  );
-};
-
-/** เลือกสี เลือกไซซ์ จ่ายเงินจอง ใต้ภาพ 3 มิติ */
-const Order = () => {
-  const id = SHORT + 7, { f, at } = useScene(id), size = at(2), pay = at(2.8);
-  return (
-    <>
-      <Scene3D scene={id} model={11} cams={camOrder} tall />
-      <div style={{ position: "absolute", left: 90, right: 90, top: 1090, display: "flex", gap: 24, justifyContent: "center" }}>
-        <div style={{ ...card, scale: pop(f, at(1.34), 8) }}><div style={{ fontSize: 40 }}>เลือกสี</div><div style={{ display: "flex", gap: 20, marginTop: 14 }}>{["#fff", "#15181f", C.blue].map((c, i) => <div key={c} style={{ width: 72, height: 72, borderRadius: 40, background: c, border: "2px solid #c6cfe2", outline: i === 2 && f >= at(1.7) ? `6px solid ${C.blue}` : undefined, outlineOffset: 5 }} />)}</div></div>
-        <div style={{ ...card, scale: pop(f, size, 8) }}><div style={{ fontSize: 40 }}>เลือกไซซ์</div><div style={{ display: "flex", gap: 12, marginTop: 14 }}>{["S", "M", "L", "XL"].map((c) => { const on = c === "M" && f >= size + 8; return <div key={c} style={{ width: 84, height: 72, borderRadius: 20, display: "grid", placeItems: "center", fontSize: 34, background: on ? C.blue : C.sky, color: on ? "#fff" : C.blue }}>{c}</div>; })}</div></div>
-      </div>
-      <div style={{ position: "absolute", left: 0, right: 0, top: 1296, display: "flex", justifyContent: "center", scale: pop(f, pay, 8) }}><div style={{ ...card, background: C.blue, color: "#fff", fontSize: 46, padding: "10px 60px 18px" }}>จ่ายเงินจอง ฿590</div></div>
-    </>
-  );
-};
-
 const Goal = () => {
-  const id = SHORT + 8, { f, at } = useScene(id), miss = at(2.46), n = Math.round(interpolate(f, [0, at(0.5), miss - 6, miss + 4], [31, 50, 50, 31], clamp));
+  const id = SHORT + 13, { f, at } = useScene(id), miss = at(2.46), n = Math.round(interpolate(f, [0, at(0.5), miss - 6, miss + 4], [31, 50, 50, 31], clamp));
   return (
     <>
       <Slide bg={C.white} tall>
@@ -117,7 +78,7 @@ const Goal = () => {
         <g opacity={1 - 0.6 * go(f, miss)}><Grow x={180} y={216} p={pop(f, at(1.1))}>
           <rect x={24} y={146} width={312} height={142} rx={24} fill="#ddf6e6" />
           <Txt x={44} y={196} s={30} c="#13743a">✓ ถึงเป้า</Txt><Txt x={44} y={232} s={22}>ร้านเริ่มผลิต</Txt>
-          <Pic n="teec" x={194} y={146} w={140} />
+          <clipPath id="made"><rect x={202} y={156} width={122} height={122} rx={16} /></clipPath><SitePic n="tee-blue" clip="url(#made)" x={202} y={156} w={122} />
         </Grow></g>
         <Grow x={180} y={374} p={pop(f, miss)}>
           <rect x={24} y={302} width={312} height={142} rx={24} fill="#fff1b8" />
@@ -133,7 +94,7 @@ const Goal = () => {
 
 /** จ้างผลิต ค้างไว้นานพอให้อ่านว่า PrintDrop ไม่ได้ถือเงิน */
 const Hire = () => {
-  const id = SHORT + 10, { f, at } = useScene(id), r = at(4.2), on = f >= r;
+  const id = SHORT + 15, { f, at } = useScene(id), r = at(4.2), on = f >= r;
   return (
     <>
       <Slide bg={C.sky} tall>
@@ -159,9 +120,48 @@ const Hire = () => {
   );
 };
 
+/** หมวดที่ระบบรองรับตอนนี้ และหมวดที่ยืนยันแล้วว่าเร็ว ๆ นี้ ต้องตรงกับตารางหมวดสินค้าใน IDEA.md */
+const Kinds = () => {
+  const id = SHORT + 16, { f, at } = useScene(id), r = at(4.95), on = f >= r + 5;
+  return (
+    <>
+      <Slide bg={C.sky} tall>
+        <Txt x={28} y={124} s={38}>ตอนนี้รองรับ</Txt>
+        {([["rabbit-pilot", "ฟิกเกอร์", 1.04], ["drop-astronaut", "ของสะสม", 1.92], ["drop-pot", "ของตั้งโต๊ะ", 2.96], ["printdrop-tee", "เสื้อผ้า", 4.08]] as const).map(([n, name, raw], i) => {
+          const x = 24 + (i % 2) * 160, y = 142 + Math.floor(i / 2) * 156;
+          return (
+            <Grow key={n} x={x + 76} y={y + 73} p={pop(f, at(raw))}>
+              <rect x={x} y={y} width={152} height={148} rx={20} fill={C.white} />
+              <clipPath id={`kind-${n}`}><rect x={x + 8} y={y + 8} width={136} height={102} rx={14} /></clipPath>
+              <g clipPath={`url(#kind-${n})`}><SitePic n={`kind-${n}`} x={x + 8} y={y - 9} w={136} /></g>
+              <Txt x={x + 76} y={y + 138} s={21} a="middle">{name}</Txt>
+            </Grow>
+          );
+        })}
+        <circle cx={180} cy={340} r={go(f, r, 9, Easing.in(Easing.quad)) * 480} fill={C.blue} />
+        {on && <>
+          <Grow x={180} y={176} p={pop(f, r + 5)}><Txt x={180} y={196} s={60} c={C.white} a="middle">เร็ว ๆ นี้</Txt></Grow>
+          <Grow x={100} y={324} p={pop(f, at(6.4))}>
+            <rect x={24} y={236} width={152} height={176} rx={22} fill={C.white} />
+            <rect x={56} y={262} width={66} height={88} rx={9} fill={C.blue} /><rect x={66} y={276} width={46} height={22} rx={5} fill={C.white} /><path d="M50 276h12M50 294h12M50 312h12M50 330h12" stroke={C.ink} strokeWidth={4} strokeLinecap="round" />
+            <g transform="rotate(18 138 306)"><path d="M130 264h16v66l-8 16-8-16z" fill="#ffd166" /><path d="M134.500 339l3.500 7 3.500-7z" fill={C.ink} /><rect x={130} y={258} width={16} height={12} rx={4} fill="#ffb9cc" /></g>
+            <Txt x={100} y={392} s={19.5} a="middle">เครื่องเขียน</Txt>
+          </Grow>
+          <Grow x={260} y={324} p={pop(f, at(7.44))}>
+            <rect x={184} y={236} width={152} height={176} rx={22} fill={C.white} />
+            <path d="M238 258h44l17 46h-78z" fill="#ffd166" /><rect x={257} y={304} width={6} height={38} fill={C.ink} /><rect x={236} y={340} width={48} height={10} rx={5} fill={C.blue} />
+            <Txt x={260} y={392} s={19.5} a="middle">ของตกแต่งบ้าน</Txt>
+          </Grow>
+        </>}
+      </Slide>
+      <Talker scene={id} x={on ? 134 : 262} y={on ? 38 : 44} size={on ? 92 : 84} wide={1.5} turn={on ? 0 : -0.2} />
+    </>
+  );
+};
+
 /** ชวนคอมเมนต์ แล้วปิดด้วยชื่อ คำชวนค้างบนจอจนจบ */
 const End = ({ contact }: { contact: string }) => {
-  const id = SHORT + 12, { f, at } = useScene(id), end = go(f, at(7.95), 12), up = go(f, at(3.62), 12), follow = f >= at(0.4), like = f >= at(1.24);
+  const id = SHORT + 18, { f, at } = useScene(id), end = go(f, at(7.95), 12), up = go(f, at(3.62), 12), follow = f >= at(0.4), like = f >= at(1.24);
   const typed = [..."สนใจ"].slice(0, Math.floor((f - at(4.46)) / 2) + 1).join("");
   return (
     <>
@@ -205,8 +205,9 @@ const End = ({ contact }: { contact: string }) => {
 export const Short = ({ contact }: { contact: string }) => {
   const scenes: [string, ReactNode][] = [
     ["ห้องดีไซเนอร์", <Scene3D scene={101} model={1} cams={camRoom} tall />], ["มีคนซื้อไหม", <Ask />], ["สามความกลัว", <Fears />], ["เปิดตัว PrintDrop", <Reveal />],
-    ["ร้านยื่นเสนอราคา", <Scene3D scene={105} model={9} cams={camQuote} tall />], ["เลือกร้าน", <Choose />], ["เปิดจอง", <Order />], ["ถึงเป้าหรือไม่", <Goal />],
-    ["ผลิตจริง", <Scene3D scene={109} model={13} cams={camMake} tall />], ["จ้างผลิต", <Hire />], ["คำถามสุดท้าย", <Scene3D scene={111} model={7} cams={camEnd} tall />], ["ชวนคอมเมนต์", <End contact={contact} />],
+    ["โพสต์แบบ", <Post />], ["กดติดตาม", <Follow />], ["ยอดสนใจซื้อเยอะ", <Ready />], ["ร้านเลื่อนฟีด", <ShopFeed />],
+    ["ร้านยื่นเสนอราคา", <Scene3D scene={109} model={9} cams={camQuote} tall />], ["เลือกร้าน", <Choose />], ["เปิดจองหลังได้ร้าน", <OpenUp />], ["หน้าจอง", <Order />], ["ถึงเป้าหรือไม่", <Goal />],
+    ["ผลิตจริง", <Scene3D scene={114} model={13} cams={camMake} tall />], ["จ้างผลิต", <Hire />], ["หมวดสินค้า", <Kinds />], ["คำถามสุดท้าย", <Scene3D scene={117} model={7} cams={camEnd} tall />], ["ชวนคอมเมนต์", <End contact={contact} />],
   ];
   return (
     <AbsoluteFill style={{ background: C.night }}>

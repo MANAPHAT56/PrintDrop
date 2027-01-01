@@ -1,7 +1,8 @@
 /* global document */
 // วาดฉาก 3 มิติลง canvas ของ Remotion ผลลัพธ์ขึ้นกับเวลาอย่างเดียว ทุก tab ที่เรนเดอร์จึงได้ภาพตรงกัน
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { drip, lt, reseed, T } from "./kit.js";
+import { setSceneArt, drip, lt, reseed, T } from "./kit.js";
+import { brandArt } from "../../products/models.js";
 import { S } from "./scenes.js";
 
 let renderer, env, narrator;
@@ -21,9 +22,13 @@ grain.height = 360;
 /** key เช่น s01, t วินาทีในฉาก, mouth(t) ความดังเสียงพูด 0-1, cue แปลงเวลาในไฟล์เสียงต้นฉบับเป็นเวลาในฉาก */
 export const drawScene = (canvas, key, t, mouth, cue, cams) => {
   setup();
-  const scene = (built[key] ||= (() => {
+  // ฉากแนวตั้งของคลิปสั้นใช้เสื้อลาย PrintDrop ฉากแนวนอนคงลายเดิม
+  const brand = canvas.height > canvas.width;
+  const scene = (built[key + brand] ||= (() => {
     reseed(Number(key.slice(1)) * 97 + 7);
-    const z = S[key]();
+    setSceneArt(brand ? brandArt : null);
+    const z = S[key](brand);
+    setSceneArt(null);
     z.c.environment = env;
     z.c.environmentIntensity = 0.22;
     return z;
