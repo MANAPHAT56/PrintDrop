@@ -15,6 +15,8 @@ export const FollowButton = ({ id, following, next }: { id: string; following: b
 /** ขั้นหลังปิดจองไม่ต้องมีป้ายบนการ์ด คนที่จองติดตามได้ในคำสั่งซื้อของฉัน */
 const NO_BADGE: DesignStatus[] = ['PRODUCTION', 'SHIPPING', 'COMPLETED'];
 export const OpenDate = ({ d }: { d: Design }) => <p className="text-sm text-gray">{d.opensAt ? <>คาดว่าเปิดจอง <b className="text-ink">{thaiDate(d.opensAt)}</b></> : 'ยังไม่กำหนดวันเปิดจอง'}</p>;
+/** ร้านกดสนใจซื้อไม่ได้ จึงไม่เห็นยอดบนปุ่ม แสดงแยกไว้ให้ใช้ตัดสินใจเสนอราคา */
+export const ShopInterestCount = ({ d }: { d: Design }) => <p className="text-sm text-gray">สนใจซื้อ <b className="text-base text-info">{d.interests}</b> คน</p>;
 
 export function DesignCard({ d, next }: { d: Design; next: string }) {
   const href = `/designs/${d.slug}`;
@@ -25,6 +27,7 @@ export function DesignCard({ d, next }: { d: Design; next: string }) {
         <h3><Link href={href}>{d.name}</Link></h3>
         <div className="flex items-center gap-2 text-sm"><Link href={`/designers/${d.designer.id}`} className="truncate text-gray">{d.designer.name}</Link><RankBadge rank={d.designer.rank} /><div className="ml-auto shrink-0">{!d.mine && <FollowButton id={d.designer.id} following={d.following} next={next} />}</div></div>
         {canShowInterest(d.status) && <OpenDate d={d} />}
+        {canShowInterest(d.status) && d.viewerShop && <ShopInterestCount d={d} />}
         <div className="mt-auto flex gap-5 py-1 text-sm font-semibold"><LikeButton d={d} next={next} /><Link href={`${href}#comments`}>ความคิดเห็น {d.comments}</Link><Link href={`${href}#share`}>แชร์</Link></div>
         {d.campaign?.open && d.mine ? <Link className="btn-alt rounded-full" href={href}>ดูยอดจองของคุณ</Link> : d.campaign?.open && d.campaign.producing ? <Link className="btn-alt rounded-full" href={href}>ดูงานที่ร้านคุณผลิต</Link> : d.campaign?.open && d.campaign.staff ? <Link className="btn-alt rounded-full" href={href}>ดูยอดจอง</Link> : d.campaign?.open ? <Link className="btn rounded-full" href={`/checkout/${d.slug}`}>จอง {baht(d.campaign.priceSatang)}</Link> : canShowInterest(d.status) && d.viewerShop ? <ShopAction d={d} shop={d.viewerShop} next={next} className="w-full rounded-full" /> : canShowInterest(d.status) ? <InterestButton d={d} next={next} tone="btn w-full rounded-full" /> : <Link className="btn-alt rounded-full" href={href}>ดูผลงาน</Link>}
       </div>
