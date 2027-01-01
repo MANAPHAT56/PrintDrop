@@ -20,12 +20,12 @@ export const SitePic = ({ n, x, y, w, clip }: { n: string; x: number; y: number;
 
 /** มือถือที่เปิดเว็บ shots คือ [เฟรมที่เริ่มแสดง, ชื่อภาพ] taps คือ [เฟรม, x, y] */
 const Phone = ({ f, bg, shots, y, taps = [] }: { f: number; bg: string; shots: (readonly [number, string])[]; y: number; taps?: (readonly [number, number, number])[] }) => {
-  const now = shots.filter(([at]) => f >= at).at(-1) ?? shots[0], press = taps.find(([at]) => f >= at - 2 && f < at + 8);
+  const now = shots.filter(([at]) => f >= at).at(-1) ?? shots[0];
   return (
     <AbsoluteFill style={{ background: bg }}>
       <div style={{ position: "absolute", left: X - 16, top: Y - 16, width: 390 * K + 32, height: 1700, borderRadius: 70, background: "#15181f", translate: `0px ${(1 - go(f, 0, 9)) * 90}px` }}>
         <div style={{ position: "absolute", inset: 16, borderRadius: 54, overflow: "hidden", background: "#fff" }}>
-          <div style={{ position: "absolute", left: 0, top: 0, width: 390 * K, translate: `0px ${-y * K}px`, scale: press ? 0.995 : 1 }}>
+          <div style={{ position: "absolute", left: 0, top: 0, width: 390 * K, translate: `0px ${-y * K}px` }}>
             {shots.map((s) => <Img key={s[1]} src={staticFile(`story/site/${s[1]}.jpg`)} style={{ position: "absolute", left: 0, top: 0, width: "100%", opacity: s === now ? 1 : 0 }} />)}
             {taps.map(([at, tx, ty]) => {
               const r = interpolate(f, [at - 2, at + 14], [26, 104], clamp), o = interpolate(f, [at - 8, at - 3, at + 2, at + 14], [0, 0.55, 0.55, 0], clamp);
@@ -71,7 +71,13 @@ export const Ready = () => {
 /** ร้านเลื่อนฟีดมาเจอแบบที่กำลังหาร้าน */
 export const ShopFeed = () => {
   const id = SHORT + 8, { f, at } = useScene(id);
-  return <><Phone f={f} bg={C.night} shots={[[0, "shopfeed"]]} y={scroll(f, [[at(0.3), 672], [at(0.9), 1254], [at(1.3), 1254], [at(2), 1836], [at(3), 1836], [at(3.5), 1926]])} taps={[[at(4.15), 195, 2369]]} /><Host scene={id} wide={f >= at(2.4) ? 1.6 : 1.1} /></>;
+  return (
+    <>
+      <Phone f={f} bg={C.night} shots={[[0, "shopfeed"]]} y={scroll(f, [[at(0.3), 672], [at(0.9), 1287], [at(1.3), 1287], [at(1.9), 1902], [at(2.3), 1902], [at(2.7), 2022]])} taps={[[at(4.15), 195, 2465]]} />
+      <Tag p={pop(f, at(2.85))} top={722}>สนใจซื้อ 320 คน</Tag>
+      <Host scene={id} wide={f >= at(2.4) ? 1.6 : 1.1} />
+    </>
+  );
 };
 /** ดีไซเนอร์เทียบใบเสนอราคาแล้วเลือกร้าน */
 export const Choose = () => {

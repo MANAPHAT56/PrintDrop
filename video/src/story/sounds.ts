@@ -31,7 +31,7 @@ export const shortSounds = place(
     [5, 0.6, "story/whoosh", 0.25], [5, 2.85, "audio/tap", 0.4], [5, 3.2, "story/pop", 0.25], [5, 4.05, "audio/tap", 0.45], [5, 4.3, "story/pop", 0.3],
     [6, 0.5, "story/pop", 0.3], [6, 2.05, "audio/tap", 0.45], [6, 2.3, "audio/done", 0.25],
     [7, 0.3, "story/tick", 0.3], [7, 0.6, "story/tick", 0.3], [7, 0.9, "story/tick", 0.3], [7, 1.3, "story/pop", 0.35], [7, 3.25, "audio/tap", 0.45], [7, 3.7, "audio/done", 0.3],
-    [8, 1.15, "story/whoosh", 0.2], [8, 2, "story/whoosh", 0.2], [8, 3.25, "story/pop", 0.35], [8, 4.1, "audio/tap", 0.45],
+    [8, 1.15, "story/whoosh", 0.2], [8, 2, "story/whoosh", 0.2], [8, 2.85, "story/pop", 0.35], [8, 4.1, "audio/tap", 0.45],
     [11, 0.1, "story/whoosh", 0.2], [11, 1.45, "audio/tap", 0.45], [11, 1.8, "audio/done", 0.35],
     [12, 0.55, "audio/tap", 0.45], [12, 1.55, "audio/tap", 0.4], [12, 2.15, "audio/tap", 0.4], [12, 3.6, "audio/tap", 0.45], [13, 1.05, "audio/done", 0.35], [13, 2.42, "story/pop", 0.3],
     [14, 0.1, "story/machine", 0.22], [14, 0.9, "story/stamp", 0.35], [14, 2.05, "story/paper", 0.4],
